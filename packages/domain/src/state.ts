@@ -1,0 +1,221 @@
+import { TABLES, normKey, type BalanceRec, type ProductRec, type Rec, type TableName, type VariantRec } from '@pos/contracts';
+
+export interface Change { t: TableName; id: string; r: unknown }
+export type Tables = { [K in TableName]: Map<string, Rec<K>> };
+/** Anything records can be read from: the committed state, or a transaction overlay on top of it. */
+export interface View {
+  readonly state: State;
+  get<T extends TableName>(t: T, id: string): Rec<T> | undefined;
+}
+export interface ProductStats {
+  variants: number; active: number; minPrice: number | null; maxPrice: number | null; stock: number; low: number; soldOut: number;
+}
+const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+export const balanceId = (variantId: string, locationId: string) => `${variantId}@${locationId}`;
+
+/**
+ * The committed read model. It is only ever changed by `apply`, one whole committed
+ * transaction at a time and synchronously, so readers always see a coherent sequence.
+ * Everything except `tables` is an index that can be rebuilt by replaying the journal.
+ */
+export class State implements View {
+  readonly state = this;
+  seq = 0;
+  tables = Object.fromEntries(Object.keys(TABLES).map((k) => [k, new Map()])) as unknown as Tables;
+  freeze = false;
+
+  productByCode = new Map<string, string>();
+  skuIndex = new Map<string, string>();
+  barcodeIndex = new Map<string, string>();
+  /** Normalised SKU and barcode namespace, used to keep a scan token from naming two items. */
+  tokenIndex = new Map<string, string>();
+  variantsByProduct = new Map<string, string[]>();
+  comboIndex = new Map<string, string>();
+  attributeByKey = new Map<string, string>();
+  categoryByNorm = new Map<string, string>();
+  brandByNorm = new Map<string, string>();
+  supplierByNorm = new Map<string, string>();
+  userByName = new Map<string, string>();
+  sessionsByUser = new Map<string, Set<string>>();
+  movementsByVariant = new Map<string, string[]>();
+  salesByDate = new Map<string, string[]>();
+  returnsByDate = new Map<string, string[]>();
+  saleByNumber = new Map<string, string>();
+  saleByLookup = new Map<string, string>();
+  salesByCustomer = new Map<string, string[]>();
+  returnsBySale = new Map<string, string[]>();
+  printsByDoc = new Map<string, number>();
+  drawerByShift = new Map<string, string[]>();
+  openShiftByRegister = new Map<string, string>();
+  auditByTarget = new Map<string, string[]>();
+  serialsByVariant = new Map<string, Set<string>>();
+  lotsByVariant = new Map<string, Set<string>>();
+  importByNorm = new Map<string, string>();
+  receiptsByPo = new Map<string, string[]>();
+  supplierDocs = new Map<string, string>();
+  dates: string[] = [];
+
+  private stats = new Map<string, ProductStats>();
+  private optionIdx = new Map<string, Map<string, Set<string>>>();
+  private hay = new Map<string, string>();
+
+  get<T extends TableName>(t: T, id: string): Rec<T> | undefined { return this.tables[t].get(id); }
+  all<T extends TableName>(t: T): IterableIterator<Rec<T>> { return this.tables[t].values() as IterableIterator<Rec<T>>; }
+  get settings() { return this.tables.settings.get('settings'); }
+
+  apply(changes: Iterable<Change>, seq: number) {
+    for (const c of changes) this.applyOne(c);
+    this.seq = seq;
+  }
+
+  applyOne(c: Change) {
+    const table = this.tables[c.t] as Map<string, unknown>;
+    const prev = table.get(c.id);
+    if (c.r === null) table.delete(c.id);
+    else { if (this.freeze) deepFreeze(c.r); table.set(c.id, c.r); }
+    this.index(c.t, c.id, prev, c.r);
+  }
+
+  private index(t: TableName, id: string, prev: unknown, next: unknown) {
+    switch (t) {
+      case 'products': {
+        const p = next as ProductRec; const o = prev as ProductRec | undefined;
+        this.productByCode.set(p.codeNorm, id);
+        if (!this.variantsByProduct.has(id)) this.variantsByProduct.set(id, []);
+        if (o && (o.name !== p.name || o.code !== p.code || o.brandId !== p.brandId || o.categoryId !== p.categoryId || o.attributeIds !== p.attributeIds)) for (const v of this.variantsByProduct.get(id)!) this.hay.delete(v);
+        break;
+      }
+      case 'variants': {
+        const v = next as VariantRec; const o = prev as VariantRec | undefined;
+        if (!o) push(this.variantsByProduct, v.productId, id);
+        this.skuIndex.set(v.skuNorm, id); this.tokenIndex.set(v.skuNorm, id);
+        for (const b of v.barcodes) { this.barcodeIndex.set(b.code, id); this.tokenIndex.set(normKey(b.code), id); }
+        for (const r of v.retired) {
+          const code = r.slice(2);
+          if (r[0] === 'S') this.skuIndex.set(code, id); else this.barcodeIndex.set(code, id);
+          this.tokenIndex.set(normKey(code), id);
+        }
+        if (o && o.comboKey !== v.comboKey) this.comboIndex.delete(`${v.productId}|${o.comboKey}`);
+        this.comboIndex.set(`${v.productId}|${v.comboKey}`, id);
+        this.dropStats(v.productId);
+        if (!o || o.comboKey !== v.comboKey || o.active !== v.active) this.optionIdx.delete(v.productId);
+        this.hay.delete(id);
+        break;
+      }
+      case 'balances': { const v = this.tables.variants.get((next as BalanceRec).variantId); if (v) this.dropStats(v.productId); break; }
+      case 'attributes': {
+        const a = next as Rec<'attributes'>; const o = prev as Rec<'attributes'> | undefined;
+        this.attributeByKey.set(a.key, id);
+        if (o && o.values.some((x, i) => a.values[i]?.label !== x.label)) this.hay.clear();
+        break;
+      }
+      case 'categories': this.reNorm(this.categoryByNorm, id, prev, next); break;
+      case 'brands': this.reNorm(this.brandByNorm, id, prev, next); break;
+      case 'suppliers': this.reNorm(this.supplierByNorm, id, prev, next, false); break;
+      case 'users': { const o = prev as Rec<'users'> | undefined; if (o) this.userByName.delete(o.usernameNorm); this.userByName.set((next as Rec<'users'>).usernameNorm, id); break; }
+      case 'sessions': {
+        const s = (next ?? prev) as Rec<'sessions'>; let set = this.sessionsByUser.get(s.userId);
+        if (!set) this.sessionsByUser.set(s.userId, (set = new Set()));
+        if (next) set.add(id); else set.delete(id);
+        break;
+      }
+      case 'movements': push(this.movementsByVariant, (next as Rec<'movements'>).variantId, id); break;
+      case 'sales': {
+        const s = next as Rec<'sales'>;
+        this.addDate(s.businessDate); push(this.salesByDate, s.businessDate, id);
+        this.saleByNumber.set(s.number, id); this.saleByLookup.set(s.lookup, id);
+        if (s.customerId) push(this.salesByCustomer, s.customerId, id);
+        break;
+      }
+      case 'returns': { const r = next as Rec<'returns'>; this.addDate(r.businessDate); push(this.returnsByDate, r.businessDate, id); push(this.returnsBySale, r.saleId, id); break; }
+      case 'prints': { const p = next as Rec<'prints'>; this.printsByDoc.set(p.docId, p.n); break; }
+      case 'drawer': push(this.drawerByShift, (next as Rec<'drawer'>).shiftId, id); break;
+      case 'shifts': {
+        const s = next as Rec<'shifts'>;
+        if (s.status === 'CLOSED') { if (this.openShiftByRegister.get(s.registerId) === id) this.openShiftByRegister.delete(s.registerId); } else this.openShiftByRegister.set(s.registerId, id);
+        break;
+      }
+      case 'audit': { const a = next as Rec<'audit'>; if (a.target) push(this.auditByTarget, a.target, id); break; }
+      case 'serials': { const s = next as Rec<'serials'>; let set = this.serialsByVariant.get(s.variantId); if (!set) this.serialsByVariant.set(s.variantId, (set = new Set())); set.add(id); break; }
+      case 'lots': { const s = next as Rec<'lots'>; let set = this.lotsByVariant.get(s.variantId); if (!set) this.lotsByVariant.set(s.variantId, (set = new Set())); set.add(id); break; }
+      case 'imports': { const b = next as Rec<'imports'>; if (b.status === 'COMMITTED') this.importByNorm.set(b.normDigest, id); else if (this.importByNorm.get(b.normDigest) === id) this.importByNorm.delete(b.normDigest); break; }
+      case 'goodsReceipts': { const g = next as Rec<'goodsReceipts'>; push(this.receiptsByPo, g.poId, id); this.supplierDocs.set(`${g.supplierId}|${normKey(g.supplierDoc)}`, id); break; }
+      default: break;
+    }
+  }
+  private reNorm(m: Map<string, string>, id: string, prev: unknown, next: unknown, clearHay = true) {
+    const o = prev as { norm: string } | undefined; const n = next as { norm: string };
+    if (o && o.norm !== n.norm) { m.delete(o.norm); if (clearHay) this.hay.clear(); }
+    m.set(n.norm, id);
+  }
+  private addDate(d: string) {
+    const last = this.dates[this.dates.length - 1];
+    if (last === d) return;
+    if (last === undefined || d > last) this.dates.push(d);
+    else if (!this.dates.includes(d)) { this.dates.push(d); this.dates.sort(); }
+  }
+  private dropStats(pid: string) { for (const l of this.tables.locations.keys()) this.stats.delete(`${pid}@${l}`); }
+
+  /** Cached price range and stock summary of one family at one location. */
+  productStats(productId: string, locationId: string): ProductStats {
+    const key = `${productId}@${locationId}`;
+    let s = this.stats.get(key);
+    if (s) return s;
+    s = { variants: 0, active: 0, minPrice: null, maxPrice: null, stock: 0, low: 0, soldOut: 0 };
+    for (const vid of this.variantsByProduct.get(productId) ?? []) {
+      const v = this.tables.variants.get(vid)!;
+      s.variants++;
+      const b = this.tables.balances.get(balanceId(vid, locationId));
+      const q = v.components.length ? availableOf(this, vid, locationId) : (b?.sellable.q ?? 0);
+      s.stock += v.components.length ? 0 : q;
+      if (!v.active) continue;
+      s.active++;
+      if (s.minPrice === null || v.priceMinor < s.minPrice) s.minPrice = v.priceMinor;
+      if (s.maxPrice === null || v.priceMinor > s.maxPrice) s.maxPrice = v.priceMinor;
+      if (q <= 0) s.soldOut++;
+      if (b && !v.components.length && q <= b.reorderLevel) s.low++;
+    }
+    this.stats.set(key, s);
+    return s;
+  }
+
+  /** option value ID -> active variants carrying it, for intersecting partial selections. */
+  optionIndex(productId: string): Map<string, Set<string>> {
+    let m = this.optionIdx.get(productId);
+    if (m) return m;
+    m = new Map();
+    for (const vid of this.variantsByProduct.get(productId) ?? []) {
+      const v = this.tables.variants.get(vid)!;
+      if (!v.active) continue;
+      for (const val of Object.values(v.options)) { let s = m.get(val); if (!s) m.set(val, (s = new Set())); s.add(vid); }
+    }
+    this.optionIdx.set(productId, m);
+    return m;
+  }
+
+  /** Space-delimited lowercase search text of one variant. */
+  haystack(vid: string): string {
+    let h = this.hay.get(vid);
+    if (h) return h;
+    const v = this.tables.variants.get(vid)!; const p = this.tables.products.get(v.productId)!;
+    const parts = [v.sku, ...v.barcodes.map((b) => b.code), p.code, p.name, p.brandId ? this.tables.brands.get(p.brandId)?.name : '', p.categoryId ? this.tables.categories.get(p.categoryId)?.name : '',
+      ...p.attributeIds.map((a) => this.tables.attributes.get(a)?.values.find((x) => x.id === v.options[a])?.label ?? '')];
+    h = ` ${parts.join(' ').toLowerCase()} `;
+    this.hay.set(vid, h);
+    return h;
+  }
+}
+
+/** Units of a variant that can be sold now at a location. Bundles derive theirs from components. */
+export function availableOf(view: View, variantId: string, locationId: string): number {
+  const v = view.get('variants', variantId);
+  if (!v) return 0;
+  if (v.components.length) return Math.min(...v.components.map((c) => Math.floor(availableOf(view, c.variantId, locationId) / c.qty)));
+  return view.get('balances', balanceId(variantId, locationId))?.sellable.q ?? 0;
+}
+
+function deepFreeze(o: unknown) {
+  if (o === null || typeof o !== 'object' || Object.isFrozen(o)) return;
+  Object.freeze(o);
+  for (const v of Object.values(o)) deepFreeze(v);
+}

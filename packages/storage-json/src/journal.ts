@@ -1,0 +1,183 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { DirectoryLock } from './lock.ts';
+import { RecoveryIncident, StorageError, ensureDir, sha256, syncDir, writeNew } from './files.ts';
+
+export interface Change { t: string; id: string; r: unknown }
+export interface PayloadRef { path: string; bytes: number; sha256: string; count: number }
+export interface CommitMeta { txId: string; at: string; businessDate: string; actorId: string; op: string; requestId: string; requestDigest: string }
+export interface Envelope extends CommitMeta { schemaVersion: number; seq: number; prev: string; changes: Change[]; payloads: PayloadRef[] }
+export interface Applier { applyChanges(changes: Change[], seq: number): void; snapshotTables(): { name: string; records: unknown[] }[]; loadRecords(table: string, records: unknown[]): void; seq: number }
+export type FaultPoint = 'before-publish' | 'after-publish' | 'before-ack';
+export interface JournalOptions { schemaVersion: number; inlineLimit?: number; chunkSize?: number; keepSnapshots?: number; fault?: (p: FaultPoint, op: string) => void | Promise<void>; log?: (msg: string, extra?: object) => void }
+
+const BUCKET = 1000;
+const pad = (n: number, w: number) => String(n).padStart(w, '0');
+export const commitPath = (seq: number) => path.join('commits', pad(Math.floor((seq - 1) / BUCKET) + 1, 6), `${pad(seq, 12)}.json`);
+/** A commit file is one checksum line followed by the exact bytes it covers. */
+const seal = (e: Envelope) => { const body = JSON.stringify(e); return `${sha256(body)}\n${body}`; };
+function unseal(raw: string, file: string): Envelope {
+  const nl = raw.indexOf('\n'); const sum = raw.slice(0, nl); const body = raw.slice(nl + 1);
+  if (nl !== 64 || sha256(body) !== sum) throw new RecoveryIncident(`Commit ${file} is damaged: its checksum does not match.`, file, 'Restore this file from the most recent backup. Do not delete it.');
+  return JSON.parse(body) as Envelope;
+}
+const breathe = () => new Promise<void>((r) => setImmediate(r));
+
+/**
+ * Append-only journal of numbered commits. A commit exists once its complete, flushed file has been
+ * linked to its final name; anything else on disk is invisible. Existing files are never replaced.
+ */
+export class Journal {
+  readonly dir: string; readonly opts: Required<Pick<JournalOptions, 'inlineLimit' | 'chunkSize' | 'keepSnapshots'>> & JournalOptions;
+  seq = 0; lastChecksum = ''; lock: DirectoryLock | null = null;
+  /** Set when the outcome of a write is unknown. Every further write is refused until a restart reconciles it. */
+  halted: string | null = null;
+  /** Payload folders that some commit refers to. Anything else is left over from interrupted work. */
+  private batches = new Set<string>();
+  snapshotSeq = 0; private snapshotting: Promise<void> | null = null;
+  constructor(dir: string, opts: JournalOptions) { this.dir = path.resolve(dir); this.opts = { inlineLimit: 1500, chunkSize: 2000, keepSnapshots: 3, ...opts }; }
+  private p(...x: string[]) { return path.join(this.dir, ...x); }
+  private log(m: string, extra?: object) { this.opts.log?.(m, extra); }
+
+  /** Take ownership, then rebuild state: newest good checkpoint first, then every later commit in order. */
+  async open(applier: Applier, o: { readOnly?: boolean } = {}): Promise<{ created: boolean; replayed: number; snapshot: number; warnings: string[] }> {
+    if (!o.readOnly) {
+      this.lock = DirectoryLock.acquire(this.dir);
+      for (const d of ['commits', 'payloads', 'snapshots', 'indexes', 'private-media', 'staging', 'backups']) await ensureDir(this.p(d));
+      const mode = fs.statSync(this.dir).mode & 0o077; if (mode) await fsp.chmod(this.dir, 0o700).catch(() => undefined);
+    }
+    const head = await this.scan(); const warnings: string[] = [];
+    let base = 0;
+    for (const s of await this.snapshots()) {
+      try { await this.loadSnapshot(s, applier); base = s; break; } catch (e) { warnings.push(`Checkpoint ${s} was not usable (${(e as Error).message}). Fell back to an older one.`); }
+    }
+    if (base > head) throw new RecoveryIncident(`Checkpoint ${base} is newer than the last commit ${head}: commits are missing.`, 'commits', 'Restore the missing commit files from a backup.');
+    if (base) this.lastChecksum = await this.checksumOf(base);
+    for (let seq = base + 1; seq <= head; seq++) {
+      const { envelope, checksum } = await this.read(seq);
+      if (envelope.prev !== this.lastChecksum) throw new RecoveryIncident(`Commit ${seq} does not follow commit ${seq - 1}: the history was altered.`, commitPath(seq), 'Restore the commits folder from a backup.');
+      applier.applyChanges(await this.changesOf(envelope), seq); this.lastChecksum = checksum;
+      if (seq % 200 === 0) await breathe();
+    }
+    this.seq = head; this.snapshotSeq = base; applier.seq = head;
+    if (!o.readOnly) await this.cleanup();
+    for (const w of warnings) this.log(w);
+    return { created: head === 0, replayed: head - base, snapshot: base, warnings };
+  }
+
+  /** Find the last commit and prove the numbering has no gaps. */
+  private async scan(): Promise<number> {
+    const root = this.p('commits'); if (!fs.existsSync(root)) return 0;
+    const buckets = (await fsp.readdir(root)).filter((b) => /^\d{6}$/.test(b)).sort(); let expect = 1;
+    for (const b of buckets) for (const f of (await fsp.readdir(path.join(root, b))).filter((x) => /^\d{12}\.json$/.test(x)).sort()) {
+      const n = Number(f.slice(0, 12));
+      if (n !== expect) throw new RecoveryIncident(`Commit ${expect} is missing (found ${n} next).`, commitPath(expect), 'Restore the missing file from a backup. The store stays closed so nothing is lost.');
+      expect++;
+    }
+    return expect - 1;
+  }
+  async read(seq: number): Promise<{ envelope: Envelope; checksum: string }> {
+    const file = commitPath(seq); let raw: string;
+    try { raw = await fsp.readFile(this.p(file), 'utf8'); } catch { throw new RecoveryIncident(`Commit ${seq} cannot be read.`, file, 'Check the disk, then restore the file from a backup.'); }
+    const envelope = unseal(raw, file);
+    if (envelope.seq !== seq) throw new RecoveryIncident(`${file} contains commit ${envelope.seq}.`, file, 'Restore the file from a backup.');
+    if (envelope.schemaVersion > this.opts.schemaVersion) throw new RecoveryIncident(`This data was written by a newer version (schema ${envelope.schemaVersion}).`, file, 'Install the newer version of the app.');
+    return { envelope, checksum: raw.slice(0, 64) };
+  }
+  private async checksumOf(seq: number) { return (await fsp.readFile(this.p(commitPath(seq)), 'utf8')).slice(0, 64); }
+  async changesOf(e: Envelope): Promise<Change[]> {
+    if (!e.payloads.length) return e.changes;
+    const out = [...e.changes];
+    for (const p of e.payloads) {
+      this.batches.add(p.path.split('/')[1]!);
+      let raw: Buffer; const fix = 'Restore the payloads folder from a backup. The store stays closed so a partial import is never shown.';
+      try { raw = await fsp.readFile(this.p(p.path)); } catch { throw new RecoveryIncident(`Commit ${e.seq} needs ${p.path}, which is missing.`, p.path, fix); }
+      if (raw.length !== p.bytes || sha256(raw) !== p.sha256) throw new RecoveryIncident(`${p.path} is damaged.`, p.path, fix);
+      for (const c of JSON.parse(raw.toString('utf8')) as Change[]) out.push(c);
+    }
+    return out;
+  }
+
+  /** Write bulk changes to flushed, checksummed chunks. They stay invisible until a commit refers to them. */
+  async stage(txId: string, changes: Change[]): Promise<PayloadRef[]> {
+    const dir = path.join('payloads', txId); await ensureDir(this.p(dir)); const refs: PayloadRef[] = [];
+    try {
+      for (let i = 0; i < changes.length; i += this.opts.chunkSize) {
+        const part = changes.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = path.join(dir, `${pad(refs.length + 1, 5)}.json`);
+        await writeNew(this.p(file), body); refs.push({ path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await breathe();
+      }
+      await syncDir(this.p(dir));
+    } catch (e) { await fsp.rm(this.p(dir), { recursive: true, force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e); }
+    return refs;
+  }
+  async unstage(txId: string) { await fsp.rm(this.p('payloads', txId), { recursive: true, force: true }).catch(() => undefined); }
+
+  /** Publish one commit. Only called from the single writer queue. Returns once it is durable. */
+  async commit(meta: CommitMeta, changes: Change[], payloads: PayloadRef[] = []): Promise<number> {
+    if (this.halted) throw new StorageError(this.halted, true); if (!this.lock) throw new StorageError('This data directory was opened read-only.', false);
+    let inline = changes;
+    if (!payloads.length && changes.length > this.opts.inlineLimit) { payloads = await this.stage(meta.txId, changes); inline = []; }
+    const seq = this.seq + 1; const envelope: Envelope = { schemaVersion: this.opts.schemaVersion, seq, prev: this.lastChecksum, ...meta, changes: inline, payloads };
+    const raw = seal(envelope); const final = this.p(commitPath(seq)); const dir = path.dirname(final); const tmp = path.join(dir, `.tmp-${pad(seq, 12)}-${process.pid}`);
+    try { await ensureDir(dir); await fsp.rm(tmp, { force: true }); await writeNew(tmp, raw); await this.opts.fault?.('before-publish', meta.op); } catch (e) {
+      // Nothing has been published yet, so this is a definite failure and the till can carry on.
+      await fsp.rm(tmp, { force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e);
+    }
+    try {
+      await fsp.link(tmp, final); // the commit point: atomic, and refuses to replace an existing commit
+      await this.opts.fault?.('after-publish', meta.op); await syncDir(dir);
+    } catch (e) {
+      const landed = await fsp.readFile(final, 'utf8').then((x) => x === raw, () => false);
+      if (!landed) { await fsp.rm(tmp, { force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e); }
+      try { await syncDir(dir); } catch (e2) { this.halted = `The disk reported an error while saving commit ${seq}. Restart the server so it can check what was written.`; throw new StorageError(this.halted, true, e2); }
+    }
+    await fsp.rm(tmp, { force: true }).catch(() => undefined);
+    this.seq = seq; this.lastChecksum = raw.slice(0, 64); for (const x of payloads) this.batches.add(x.path.split('/')[1]!);
+    await this.opts.fault?.('before-ack', meta.op);
+    return seq;
+  }
+
+  /* ---------- Checkpoints ---------- */
+  private async snapshots(): Promise<number[]> { return (await fsp.readdir(this.p('snapshots')).catch(() => [] as string[])).filter((x) => /^\d+$/.test(x)).map(Number).sort((a, b) => b - a); }
+  /** Save a checkpoint of one coherent sequence. Records are immutable, so holding references is a consistent view. */
+  async snapshot(applier: Applier): Promise<number> {
+    if (this.snapshotting) { await this.snapshotting; return this.snapshotSeq; }
+    const seq = applier.seq; if (!seq || seq === this.snapshotSeq) return this.snapshotSeq;
+    const tables = applier.snapshotTables(); const batches = [...this.batches];
+    this.snapshotting = (async () => {
+      const name = pad(seq, 12); const tmp = this.p('snapshots', `.tmp-${name}`); await fsp.rm(tmp, { recursive: true, force: true }); await ensureDir(tmp); const files: (PayloadRef & { table: string })[] = [];
+      for (const t of tables) for (let i = 0, n = 0; i < t.records.length; i += this.opts.chunkSize, n++) {
+        const part = t.records.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = `${t.name}-${pad(n, 5)}.json`;
+        await writeNew(path.join(tmp, file), body); files.push({ table: t.name, path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await breathe();
+      }
+      const body = JSON.stringify({ schemaVersion: this.opts.schemaVersion, seq, at: new Date().toISOString(), batches, files }); await writeNew(path.join(tmp, 'manifest.json'), `${sha256(body)}\n${body}`); await syncDir(tmp);
+      await fsp.rename(tmp, this.p('snapshots', name)); await syncDir(this.p('snapshots')); this.snapshotSeq = seq;
+      for (const old of (await this.snapshots()).slice(this.opts.keepSnapshots)) await fsp.rm(this.p('snapshots', pad(old, 12)), { recursive: true, force: true });
+    })();
+    try { await this.snapshotting; } finally { this.snapshotting = null; }
+    return seq;
+  }
+  private async loadSnapshot(seq: number, applier: Applier) {
+    const dir = this.p('snapshots', pad(seq, 12)); const raw = await fsp.readFile(path.join(dir, 'manifest.json'), 'utf8'); const body = raw.slice(65);
+    if (sha256(body) !== raw.slice(0, 64)) throw new Error('manifest checksum does not match'); const m = JSON.parse(body) as { schemaVersion: number; seq: number; batches: string[]; files: (PayloadRef & { table: string })[] };
+    if (m.seq !== seq || m.schemaVersion !== this.opts.schemaVersion) throw new Error('manifest does not match this version'); const parts: { table: string; records: unknown[] }[] = [];
+    // Check every part before loading any, so a bad checkpoint leaves nothing behind.
+    for (const f of m.files) { const b = await fsp.readFile(path.join(dir, f.path)); if (b.length !== f.bytes || sha256(b) !== f.sha256) throw new Error(`${f.path} is damaged`); parts.push({ table: f.table, records: JSON.parse(b.toString('utf8')) as unknown[] }); await breathe(); }
+    for (const p of parts) applier.loadRecords(p.table, p.records); applier.seq = seq; this.batches = new Set(m.batches);
+  }
+
+  /** Remove leftovers of interrupted work: temporary files, half-made checkpoints and payloads no commit refers to. */
+  private async cleanup() {
+    await fsp.rm(this.p('staging'), { recursive: true, force: true }); await ensureDir(this.p('staging'));
+    for (const s of await fsp.readdir(this.p('snapshots'))) if (s.startsWith('.tmp-')) await fsp.rm(this.p('snapshots', s), { recursive: true, force: true });
+    const last = this.p(path.dirname(commitPath(Math.max(1, this.seq)))); if (fs.existsSync(last)) for (const f of await fsp.readdir(last)) if (f.startsWith('.tmp-')) await fsp.rm(path.join(last, f), { force: true });
+    for (const b of await fsp.readdir(this.p('payloads'))) if (!this.batches.has(b)) { this.log(`Removed unused import data ${b}`); await fsp.rm(this.p('payloads', b), { recursive: true, force: true }); }
+  }
+  async close(applier?: Applier) { if (applier && !this.halted && this.lock) await this.snapshot(applier).catch((e) => this.log(`Checkpoint on shutdown failed: ${(e as Error).message}`)); this.lock?.release(); this.lock = null; }
+  freeBytes(): number { const s = fs.statfsSync(this.dir); return Number(s.bavail) * Number(s.bsize); }
+}
+function reason(e: unknown) {
+  const c = (e as NodeJS.ErrnoException).code;
+  return c === 'ENOSPC' ? 'the disk is full' : c === 'EACCES' || c === 'EPERM' || c === 'EROFS' ? 'the server is not allowed to write to the data folder' : c === 'EIO' ? 'the disk reported an error' : ((e as Error).message ?? 'unknown error');
+}
