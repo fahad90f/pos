@@ -52,6 +52,7 @@ export class Journal {
     for (const s of await this.snapshots()) {
       try { await this.loadSnapshot(s, applier); base = s; break; } catch (e) { warnings.push(`Checkpoint ${s} was not usable (${(e as Error).message}). Fell back to an older one.`); }
     }
+    if (!head) for (const d of ['snapshots', 'payloads', 'private-media', 'backups']) if ((await fsp.readdir(this.p(d)).catch(() => [] as string[])).some((x) => !x.startsWith('.'))) throw new RecoveryIncident(`The commit history is missing, but ${d} still holds data from an earlier store.`, 'commits', 'Restore the commits folder, or a backup into a new folder. If you want a new store, choose an empty data folder.');
     if (base > head) throw new RecoveryIncident(`Checkpoint ${base} is newer than the last commit ${head}: commits are missing.`, 'commits', 'Restore the missing commit files from a backup.');
     if (base) this.lastChecksum = await this.checksumOf(base);
     for (let seq = base + 1; seq <= head; seq++) {
@@ -136,6 +137,11 @@ export class Journal {
     this.seq = seq; this.lastChecksum = raw.slice(0, 64); for (const x of payloads) this.batches.add(x.path.split('/')[1]!);
     await this.opts.fault?.('before-ack', meta.op);
     return seq;
+  }
+
+  /** Read every commit and payload from the first one, checking each checksum and the chain between them. */
+  async verifyAll(): Promise<number> {
+    let prev = ''; for (let n = 1; n <= this.seq; n++) { const { envelope, checksum } = await this.read(n); if (envelope.prev !== prev) throw new RecoveryIncident(`Commit ${n} does not follow commit ${n - 1}.`, commitPath(n), 'Restore from a backup.'); await this.changesOf(envelope); prev = checksum; } return this.seq;
   }
 
   /* ---------- Checkpoints ---------- */

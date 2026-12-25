@@ -13,7 +13,8 @@ import type { View } from './state.ts';
 export function activeTax(view: View, businessDate: string): TaxVersionRec | null {
   const t = view.state.settings!.tax;
   if (!t.configured) return null;
-  return [...t.versions].filter((v) => v.effectiveFrom <= businessDate).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null;
+  // Of two versions that start on the same day, the one added last wins.
+  return [...t.versions].reverse().filter((v) => v.effectiveFrom <= businessDate).sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null;
 }
 export function optionsOf(view: View, variantId: string) {
   const v = view.get('variants', variantId)!; const p = view.get('products', v.productId)!;

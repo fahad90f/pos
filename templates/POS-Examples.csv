@@ -1,0 +1,8 @@
+﻿product_code,product_name,sku,barcode,option:color,option:size,option:material,option:fit,price,cost,opening_qty,reorder_level,category,brand,status
+TEE-01,Everyday Tee,TEE-BLK-M,0000001001,Black,M,Cotton,Regular,1590,950,12,4,Apparel,Field,ACTIVE
+TEE-01,Everyday Tee,TEE-BLK-L,0000001002,Black,L,Cotton,Regular,1690,1000,8,4,Apparel,Field,ACTIVE
+TEE-01,Everyday Tee,TEE-NVY-M,0000001003,Navy,M,Cotton,Regular,1650,970,5,4,Apparel,Field,ACTIVE
+TEE-01,Everyday Tee,TEE-NVY-XL,0000001004,Navy,XL,Cotton,Regular,1850,1150,0,4,Apparel,Field,ACTIVE
+FLASK-01,Trail Flask,FLASK-SAGE,0000002001,Sage,,Steel,,2550,1660,6,2,Drinkware,Trail,ACTIVE
+FLASK-01,Trail Flask,FLASK-BLK,0000002002,Black,,Steel,,2450,1550,4,2,Drinkware,Trail,ACTIVE
+TOTE-01,Canvas Tote,TOTE-STD,,,,,,450,220,10,3,Bags,Field,ACTIVE

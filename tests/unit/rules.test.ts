@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { allocate, cleanBarcode, comboKeyOf, formatMoney, formatScaled, gtinValid, mulDiv, normKey, parseDecimal } from '@pos/contracts';
+import { addDays, detectHeader, stamp, suggestMapping, taxOf } from '@pos/domain';
+
+const ok = (s: string, d = 2, c: 'dot' | 'comma' = 'dot') => { const r = parseDecimal(s, d, c); return r.ok ? r.value : r.reason; };
+describe('money', () => {
+  it('reads decimals exactly and refuses what it cannot keep', () => { expect([ok('1590'), ok('1590.5'), ok('0.1'), ok('1,590.00'), ok('1.590,50', 2, 'comma'), ok(' 12 ')]).toEqual([159_000, 159_050, 10, 159_000, 159_050, 1200]); for (const bad of ['1.234', '1e3', 'abc', '--1', '1.2.3', '99999999999999999999']) expect(typeof ok(bad)).toBe('string'); });
+  it('formats', () => { expect(formatMoney(4_261_000, 2)).toBe('42,610.00'); expect(formatMoney(-1200, 2)).toBe('-12.00'); expect(formatScaled(1235, 3)).toBe('1.235'); });
+  it('rounds half up and never overflows', () => { expect([mulDiv(5, 1, 2), mulDiv(25, 1, 10), mulDiv(24, 1, 10), mulDiv(100_000_000_000, 10_000, 10_000)]).toEqual([3, 3, 2, 100_000_000_000]); });
+  it('shares an amount without losing a coin', () => { expect(allocate(100, [10, 10, 10])).toEqual([34, 33, 33]); expect(allocate(0, [1, 2])).toEqual([0, 0]); for (let i = 1; i < 300; i++) { const w = [i, i * 7 % 13, 3, i % 5]; const a = allocate(i * 3, w); expect(a.reduce((x, y) => x + y, 0)).toBe(i * 3); } });
+  it('taxes', () => { expect(taxOf(10_000, 'EXCLUSIVE', 1000)).toEqual({ taxMinor: 1000, netMinor: 10_000, totalMinor: 11_000 }); expect(taxOf(11_000, 'INCLUSIVE', 1000)).toEqual({ taxMinor: 1000, netMinor: 10_000, totalMinor: 11_000 }); for (let n = 1; n < 2000; n += 7) { const t = taxOf(n, 'INCLUSIVE', 1700); expect(t.netMinor + t.taxMinor).toBe(n); } });
+});
+describe('codes and options', () => {
+  it('keeps barcode text and compares names loosely', () => { expect(cleanBarcode(' 0000001001\r')).toBe('0000001001'); expect(normKey('  Navy   BLUE ')).toBe(normKey('navy blue')); expect(gtinValid('4006381333931')).toBe(true); expect(gtinValid('4006381333932')).toBe(false); });
+  it('gives the same key whatever the option order', () => expect(comboKeyOf({ a: '1', b: '2' })).toBe(comboKeyOf({ b: '2', a: '1' })));
+  it('suggests a mapping and finds a header in row 6', () => { expect(suggestMapping(['Colour', 'option:Capacity', 'Sale Rate', 'Mystery']).map((c) => c.field)).toEqual(['option:color', 'option:capacity', 'price', '']); expect(detectHeader([{ n: 2, c: ['', 'Product catalog import'] }, { n: 6, c: ['', 'product_code', 'sku', 'price'] }])).toBe(6); });
+});
+describe('business days', () => { it('changes day at local midnight', () => { expect(stamp(new Date('2026-06-30T18:59:59Z'), 'Asia/Karachi').businessDate).toBe('2026-06-30'); expect(stamp(new Date('2026-06-30T19:00:00Z'), 'Asia/Karachi')).toMatchObject({ businessDate: '2026-07-01', offset: '+05:00' }); expect(addDays('2026-02-28', 1)).toBe('2026-03-01'); }); });
