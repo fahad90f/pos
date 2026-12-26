@@ -144,9 +144,9 @@ To go back, put the old version in place and rebuild. If the new version has alr
 | | Measured |
 | --- | --- |
 | Memory with 110,000 items and 50,000 past sales | about 0.8 GB after start, up to 1.5 GB under load |
-| Start | 3.5 seconds; 4.3 seconds after a sudden stop |
+| Start | 3.7 seconds; 4.4 seconds after a sudden stop |
 | Disk per sale | 4 KB for one item, 8 KB for three. At 200 sales a day that is about half a gigabyte a year. |
-| Backup of that store | 39 MB in 9 seconds, while selling continued |
+| Backup of that store | 39 MB in 10 seconds, while selling continued |
 
 All details are in the [test report](TEST-REPORT.md).
 

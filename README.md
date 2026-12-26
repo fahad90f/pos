@@ -4,6 +4,8 @@ A till and back office for one shop: products with any number of options, spread
 
 **There is no payment processing.** Every sale is settled in full when you press Complete. "Cash received" is an optional change calculator. The reasons and effects are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+![The till with three items in the cart](docs/images/till.png)
+
 ## Try it
 
 You need Node 22.22 or newer on Linux.
