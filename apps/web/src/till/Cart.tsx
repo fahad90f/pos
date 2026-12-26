@@ -12,7 +12,7 @@ import { CartDialog, LineDialog } from './dialogs.tsx';
 import type { Open } from './Sell.tsx';
 import { useTill, type Line } from './state.tsx';
 
-const Key = ({ k }: { k: string }) => <kbd className="hidden rounded border border-current px-1 text-[0.78rem] opacity-85 xl:inline">{k}</kbd>;
+export const Key = ({ k }: { k: string }) => <kbd className="hidden rounded border border-current px-1 text-[0.78rem] opacity-85 xl:inline">{k}</kbd>;
 
 export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan }: { setOpen: (o: Open) => void; online: boolean; onNext: () => void; onClear: () => void; onSerial: (v: VariantBrief) => void; focusScan: () => void }) {
   const t = useTill(); const { shortcuts } = useMe().config; const nav = useNavigate(); const { cart, quote } = t; const [edit, setEdit] = useState<string | null>(null); const [extras, setExtras] = useState(false); const list = useRef<HTMLUListElement>(null);
@@ -44,9 +44,9 @@ export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan
             {totals && totals.taxMinor > 0 && <Row a={`${q!.taxName}${q!.lines.some((l) => l.taxMode === 'INCLUSIVE') ? ' (included)' : ''}`} b={money(totals.taxMinor)} />}
             {x && <Row a="Returned goods" b={`-${money(x.creditMinor)}`} />}
           </div>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
             <Button small look="quiet" className="-ml-2.5 min-h-11" icon={<Percent size={17} aria-hidden />} onClick={() => setExtras(true)}>{cart.coupon ? `Coupon ${cart.coupon}` : 'Discount or coupon'}</Button>
-            <div className="text-right"><span className="mr-2 text-soft">{x && due !== null && due < 0 ? 'To give back' : 'Total'}</span><span data-testid="cart-total" className="text-2xl font-semibold whitespace-nowrap tab-nums">{due === null ? '–' : cash(Math.abs(due))}</span></div>
+            <div className="ml-auto text-right"><span className="mr-2 text-soft">{x && due !== null && due < 0 ? 'To give back' : 'Total'}</span><span data-testid="cart-total" className="text-2xl font-semibold whitespace-nowrap tab-nums">{due === null ? '–' : cash(Math.abs(due))}</span></div>
           </div>
           <Button look="main" data-testid="pay" className="mt-1.5 min-h-16 w-full justify-between! px-5! text-xl" disabled={!has || !online} onClick={() => setOpen('pay')}><span>{!online ? 'Waiting for connection' : x ? 'Finish exchange' : 'Pay'} <Key k={shortcuts.complete} /></span><span className="tab-nums">{due === null || !has ? '' : cash(Math.abs(due))}</span></Button>
         </div>

@@ -129,7 +129,7 @@ Staff accounts. Passwords, PINs and recovery codes are stored only as Argon2id h
 | --- | --- | --- |
 | `id` | string | Permanent ID |
 | `username` | string |  |
-| `usernameNorm` | string | usernameFolded copy used to keep names unique |
+| `usernameNorm` | string | Folded copy used to keep names unique |
 | `name` | string |  |
 | `role` | `CASHIER`, `ADMIN` |  |
 | `passwordHash` | string |  |
@@ -208,7 +208,7 @@ Product families. `code` is the parent code in the import file.
 | --- | --- | --- |
 | `id` | string | Permanent ID |
 | `code` | string |  |
-| `codeNorm` | string | codeFolded copy used to keep names unique |
+| `codeNorm` | string | Folded copy used to keep names unique |
 | `name` | string |  |
 | `description` | string |  |
 | `categoryId` | string or empty | Refers to the category |
@@ -222,8 +222,8 @@ Product families. `code` is the parent code in the import file.
 | `draft` | boolean |  |
 | `favorite` | boolean |  |
 | `imageIds` | list of string | Refers to the image |
-| `basePriceMinor` | integer | basePriceMoney in minor units (paisa) |
-| `baseCostMinor` | integer | baseCostMoney in minor units (paisa) |
+| `basePriceMinor` | integer | Money in minor units (paisa) |
+| `baseCostMinor` | integer | Money in minor units (paisa) |
 | `surcharges` | map |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
@@ -238,14 +238,14 @@ Sellable items. `comboKey` makes each combination of options unique inside a pro
 | `id` | string | Permanent ID |
 | `productId` | string | Refers to the product |
 | `sku` | string |  |
-| `skuNorm` | string | skuFolded copy used to keep names unique |
+| `skuNorm` | string | Folded copy used to keep names unique |
 | `barcodes` | list of { code, type } |  |
 | `retired` | list of string |  |
 | `options` | map |  |
 | `comboKey` | string |  |
-| `priceMinor` | integer | priceMoney in minor units (paisa) |
+| `priceMinor` | integer | Money in minor units (paisa) |
 | `priceSource` | `EXPLICIT`, `INHERITED` |  |
-| `costMinor` | integer | costMoney in minor units (paisa) |
+| `costMinor` | integer | Money in minor units (paisa) |
 | `active` | boolean | Off hides it without deleting history |
 | `tiers` | list of { minQty, priceMinor } |  |
 | `listPrices` | map |  |
@@ -269,7 +269,7 @@ Automatic offers and coupons.
 | `startsAt` | string or empty |  |
 | `endsAt` | string or empty |  |
 | `kind` | `PERCENT`, `FIXED`, `PRICE` |  |
-| `valueBpsOrMinor` | integer | valueBpsOrMoney in minor units (paisa) |
+| `valueBpsOrMinor` | integer | Money in minor units (paisa) |
 | `minQty` | integer |  |
 | `coupon` | string or null |  |
 | `scope` | `ALL`, `PRODUCT`, `VARIANT`, `CATEGORY`, `BRAND` |  |
@@ -307,7 +307,7 @@ The stock ledger. Balances always equal the sum of the movements. **Never change
 | `locationId` | string | Refers to the location |
 | `state` | `sellable`, `damaged`, `quarantine` |  |
 | `qty` | integer | Quantity in the smallest step of the unit |
-| `valueMinor` | integer | valueMoney in minor units (paisa) |
+| `valueMinor` | integer | Money in minor units (paisa) |
 | `type` | `OPENING`, `SALE`, `RETURN`, `ADJUST`, `WRITE_OFF`, `COUNT`, `RECEIPT`, `SUPPLIER_RETURN`, `TRANSFER_OUT`, `TRANSFER_IN`, `RECLASSIFY`, `IMPORT_UNDO`, `KIT` |  |
 | `docType` | string | The document that caused it |
 | `docId` | string | The document that caused it |
@@ -367,8 +367,8 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `customerName` | string or null | Name of the customer at that moment |
 | `lines` | list of { id, variantId, productId, sku, productName, optionText, options, categoryId, brandId, categoryName, brandName, qty, unit, scale, unitPriceMinor, price, feeMinor, note, grossMinor, promoDiscountMinor, lineDiscountMinor, orderDiscountMinor, discountMinor, promotionId, promotionName, taxMode, taxBps, taxMinor, netMinor, totalMinor, costMinor, serials, lots, components } | Its items |
 | `totals` | { grossMinor, discountMinor, netMinor, taxMinor, totalMinor } | Gross, discount, net, tax and total |
-| `cashReceivedMinor` | integer or empty | cashReceivedMoney in minor units (paisa) |
-| `changeMinor` | integer | changeMoney in minor units (paisa) |
+| `cashReceivedMinor` | integer or empty | Money in minor units (paisa) |
+| `changeMinor` | integer | Money in minor units (paisa) |
 | `couponCode` | string or null |  |
 | `note` | string |  |
 | `exchangeId` | string or null | Refers to the exchange |
@@ -416,9 +416,9 @@ Links a return and its replacement sale. Only the difference moves cash. **Never
 | `saleId` | string | Refers to the sale |
 | `returnId` | string | Refers to the return |
 | `newSaleId` | string | Refers to the new sale |
-| `returnTotalMinor` | integer | returnTotalMoney in minor units (paisa) |
-| `newTotalMinor` | integer | newTotalMoney in minor units (paisa) |
-| `differenceMinor` | integer | differenceMoney in minor units (paisa) |
+| `returnTotalMinor` | integer | Money in minor units (paisa) |
+| `newTotalMinor` | integer | Money in minor units (paisa) |
+| `differenceMinor` | integer | Money in minor units (paisa) |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -452,7 +452,7 @@ Parked carts. They do not reserve stock.
 | `registerId` | string | Refers to the register |
 | `locationId` | string | Refers to the location |
 | `cart` | { lines, customerId, coupon, orderDiscount, reason, note } |  |
-| `totalMinor` | integer | totalMoney in minor units (paisa) |
+| `totalMinor` | integer | Money in minor units (paisa) |
 | `status` | `HELD`, `CLAIMED`, `SOLD`, `DISCARDED` | Current step; see STATES.md |
 | `claimedBy` | string or null |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
@@ -475,12 +475,12 @@ Register shifts from opening cash to the counted close.
 | `openedByName` | string | Name of the opened by at that moment |
 | `operatorId` | string | Refers to the operator |
 | `operatorName` | string | Name of the operator at that moment |
-| `openingMinor` | integer | openingMoney in minor units (paisa) |
+| `openingMinor` | integer | Money in minor units (paisa) |
 | `status` | `OPEN`, `COUNTING`, `CLOSED` | Current step; see STATES.md |
-| `countedMinor` | integer or empty | countedMoney in minor units (paisa) |
+| `countedMinor` | integer or empty | Money in minor units (paisa) |
 | `countLines` | list of { denominationMinor, count } |  |
-| `expectedMinor` | integer or empty | expectedMoney in minor units (paisa) |
-| `varianceMinor` | integer or empty | varianceMoney in minor units (paisa) |
+| `expectedMinor` | integer or empty | Money in minor units (paisa) |
+| `varianceMinor` | integer or empty | Money in minor units (paisa) |
 | `closedAt` | string or empty |  |
 | `closedById` | string or null | Refers to the closed by |
 | `closedByName` | string or null | Name of the closed by at that moment |
@@ -500,7 +500,7 @@ Every change of drawer cash. Expected cash is their sum. **Never changed or remo
 | `id` | string | Permanent ID |
 | `shiftId` | string | Refers to the shift |
 | `type` | `OPENING`, `SALE`, `REFUND`, `EXCHANGE`, `PAID_IN`, `PAID_OUT`, `DROP`, `EXPENSE` |  |
-| `amountMinor` | integer | amountMoney in minor units (paisa) |
+| `amountMinor` | integer | Money in minor units (paisa) |
 | `docId` | string or null | The document that caused it |
 | `docNo` | string | The document that caused it |
 | `reason` | string | Why, as typed by the person |
@@ -521,7 +521,7 @@ Business expenses. Corrected with a linked reversal, never edited. **Never chang
 | `category` | string |  |
 | `payee` | string |  |
 | `date` | string |  |
-| `amountMinor` | integer | amountMoney in minor units (paisa) |
+| `amountMinor` | integer | Money in minor units (paisa) |
 | `paidFrom` | `DRAWER`, `OTHER` |  |
 | `shiftId` | string or null | Refers to the shift |
 | `note` | string |  |
@@ -604,7 +604,7 @@ Deliveries. Freight is shared over the accepted units and becomes part of their 
 | `supplierId` | string | Refers to the supplier |
 | `supplierDoc` | string |  |
 | `locationId` | string | Refers to the location |
-| `freightMinor` | integer | freightMoney in minor units (paisa) |
+| `freightMinor` | integer | Money in minor units (paisa) |
 | `lines` | list of { poLineId, variantId, accepted, rejected, rejectReason, unitCostMinor, landedMinor, serials, lotCode, expiry } | Its items |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
