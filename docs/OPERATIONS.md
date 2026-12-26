@@ -26,6 +26,11 @@ docker compose cp app:/keys/backup.key ./backup.key
 
 - Test one regularly: **Backups, Test restore**. It rebuilds the whole store from the file in a temporary folder, checks all balances and throws the copy away.
 - Before an update or a very large import, press **Back up now**.
+- From the command line, while the shop is open. This one goes only to the folder you name:
+
+```bash
+docker compose exec app node dist/api/cli.mjs backup --to /backups
+```
 
 ## Restore
 
@@ -63,17 +68,20 @@ Open the dashboard and the last receipts. **Sales made after the backup are not 
 
 ### On a new machine
 
-Install as in [SETUP.md](SETUP.md), but do not enter the installation code. Put the backup into the backup folder and the key in its place:
+1. Install as in [SETUP.md](SETUP.md) up to writing `.env`, but **do not start it yet**. Put the backup file into the backup folder and `backup.key` into the project folder.
+2. Build the app:
 
 ```bash
-docker compose cp ./backup.key app:/keys/backup.key
+docker compose build app
 ```
+
+3. Hand over the key:
 
 ```bash
-docker compose exec -u root app sh -c "chown node:node /keys/backup.key && chmod 600 /keys/backup.key"
+docker compose run --rm --no-deps -T app sh -c "umask 077 && cat > /keys/backup.key" < backup.key
 ```
 
-Then follow the restore steps above.
+4. Follow steps 2 to 4 above. Then remove `backup.key` from the project folder.
 
 ## When the store does not open
 
@@ -97,7 +105,7 @@ A damaged checkpoint alone is no problem. The app falls back to an older one or 
 | Lost phone for two-step sign-in | Use a recovery code, or let another admin reset the password and tick "Also turn off two-step sign-in" |
 | Internet is down | A server in the shop is not affected. With a rented server, write sales down and enter them later. |
 
-Rescue admin. The password is asked for and not shown:
+Rescue admin. The password is asked for twice and not shown:
 
 ```bash
 docker compose stop app

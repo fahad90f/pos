@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { randomBytes } from 'node:crypto';
 import { cleanText, normKey } from '@pos/contracts';
 import { SYSTEM, TEMPLATE_HEADERS, applyImport, newId, planImport, type ImportOptions, type Tx } from '@pos/domain';
@@ -20,7 +21,9 @@ const show = (x: object) => { for (const [k, v] of Object.entries(x)) say(`  ${k
 /** Read one line from the terminal without echoing it, or from standard input when it is piped. */
 async function secret(label: string): Promise<string> {
   if (!process.stdin.isTTY) { const c: Buffer[] = []; for await (const x of process.stdin) c.push(x as Buffer); return Buffer.concat(c).toString('utf8').split('\n')[0]!.trim(); }
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true }); process.stdout.write(label); (rl as unknown as { _writeToOutput: (s: string) => void })._writeToOutput = () => undefined; const v = await rl.question(''); rl.close(); process.stdout.write('\n'); return v;
+  // The prompt goes to the screen, everything readline would echo goes nowhere.
+  const nowhere = new Writable({ write: (_c, _e, done) => done() }); const rl = readline.createInterface({ input: process.stdin, output: nowhere, terminal: true }); rl.on('SIGINT', () => { process.stdout.write('\n'); process.exit(130); });
+  try { process.stdout.write(label); const v = await rl.question(''); process.stdout.write('\nThe same again: '); const again = await rl.question(''); process.stdout.write('\n'); if (v !== again) fail('The two passwords are not the same. Nothing was changed.'); return v; } finally { rl.close(); }
 }
 const addAdmin = (tx: Tx, username: string, name: string, passwordHash: string) => { const u = tx.put('users', { id: newId('usr'), username, usernameNorm: normKey(username), name: cleanText(name), role: 'ADMIN', passwordHash, pinHash: null, active: true, registerIds: [...tx.state.tables.registers.keys()], locationIds: [...tx.state.tables.locations.keys()], mfa: null, prefs: {}, ...tx.fresh() }); tx.audit('user.create', u.id, username, { from: 'command line' }); };
 
