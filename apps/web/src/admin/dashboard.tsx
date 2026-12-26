@@ -19,7 +19,7 @@ export function Dashboard() {
     <Page title="Dashboard" sub={q.data && day(q.data.today)} actions={<LocationSelect value={loc} onChange={(v) => set({ locationId: v })} />}>
       <Loaded q={q}>{(d) => { const t = `from=${d.today}&to=${d.today}${at}`; return (
         <div className="space-y-4">
-          {!d.backup.ok && <Notice tone="bad" title="The last backup failed" actions={<Link className="btn" to="/admin/backups">Open backups</Link>}>{d.backup.message}</Notice>}
+          {!d.backup.ok && <Notice tone="bad" title="Backups need attention" actions={<Link className="btn" to="/admin/backups">Open backups</Link>}>{d.backup.message}</Notice>}
           {d.backup.ok && !d.backup.at && <Notice tone="warn" actions={<Link className="btn" to="/admin/backups">Make the first backup</Link>}>This store has no backup yet.</Notice>}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <Stat label="Net sales today" value={cash(d.now.net)} note={versus(d.now.net, d.lastWeek.net)} to={`/admin/reports/sales?by=hour&${t}`} />

@@ -46,7 +46,7 @@ export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan
           </div>
           <div className="flex items-center justify-between gap-2">
             <Button small look="quiet" className="-ml-2.5 min-h-11" icon={<Percent size={17} aria-hidden />} onClick={() => setExtras(true)}>{cart.coupon ? `Coupon ${cart.coupon}` : 'Discount or coupon'}</Button>
-            <div className="text-right"><span className="mr-2 text-soft">{x && due !== null && due < 0 ? 'To give back' : 'Total'}</span><span data-testid="cart-total" className="text-2xl font-semibold tab-nums">{due === null ? '–' : cash(Math.abs(due))}</span></div>
+            <div className="text-right"><span className="mr-2 text-soft">{x && due !== null && due < 0 ? 'To give back' : 'Total'}</span><span data-testid="cart-total" className="text-2xl font-semibold whitespace-nowrap tab-nums">{due === null ? '–' : cash(Math.abs(due))}</span></div>
           </div>
           <Button look="main" data-testid="pay" className="mt-1.5 min-h-16 w-full justify-between! px-5! text-xl" disabled={!has || !online} onClick={() => setOpen('pay')}><span>{!online ? 'Waiting for connection' : x ? 'Finish exchange' : 'Pay'} <Key k={shortcuts.complete} /></span><span className="tab-nums">{due === null || !has ? '' : cash(Math.abs(due))}</span></Button>
         </div>

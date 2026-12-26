@@ -1,0 +1,29 @@
+# Without Docker: copy to /etc/systemd/system/, then: systemctl enable --now retail-pos
+[Unit]
+Description=Retail POS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=retail-pos
+Group=retail-pos
+WorkingDirectory=/opt/retail-pos
+EnvironmentFile=/etc/retail-pos.env
+ExecStart=/usr/bin/node --enable-source-maps dist/api/server.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=40
+StateDirectory=retail-pos
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/retail-pos
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

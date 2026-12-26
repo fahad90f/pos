@@ -88,7 +88,7 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
             </form>
             <div className="relative order-3 min-w-0 basis-full lg:order-2 lg:flex-[1.3] lg:basis-0">
               <Search size={18} aria-hidden className="pointer-events-none absolute top-3 left-3 text-soft" />
-              <input ref={searchBox} data-testid="search" type="text" aria-label="Search products" placeholder={`Search, such as tee black m (${shortcuts.search})`} className="input pr-11! pl-10!" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && text) { e.preventDefault(); setText(''); } }} />
+              <input ref={searchBox} data-testid="search" type="text" aria-label="Search products" title="Words from the name, code or options, such as tee black m" placeholder={`Search (${shortcuts.search})`} className="input pr-11! pl-10!" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && text) { e.preventDefault(); setText(''); } }} />
               {text && <button type="button" aria-label="Clear search" className="absolute top-0 right-0 grid size-11 place-items-center text-soft" onClick={() => { setText(''); searchBox.current?.focus(); }}><X size={18} aria-hidden /></button>}
             </div>
             <Button className="order-2 lg:order-3" icon={<Tag size={18} aria-hidden />} onClick={() => setOpen('price')}>Price check</Button>

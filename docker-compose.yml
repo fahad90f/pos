@@ -1,0 +1,45 @@
+# The shop on one Linux machine: the app and an HTTPS proxy in front of it.
+# Copy .env.example to .env and set POS_SITE first. See docs/OPERATIONS.md.
+services:
+  app:
+    build: .
+    image: retail-pos:1.0.0
+    init: true
+    restart: unless-stopped
+    # Never run two copies on one store. A second one refuses to start.
+    deploy: { replicas: 1 }
+    stop_grace_period: 40s
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # After a restore, point this at the restored folder (see docs/OPERATIONS.md).
+      POS_DATA_DIR: "${POS_STORE:-/data/store}"
+      POS_TRUST_PROXY: "1"
+      POS_PUBLIC_ORIGIN: "https://${POS_SITE:?Set POS_SITE in .env}"
+      POS_BACKUP_COPY_DIR: "/backups"
+      POS_LOG_LEVEL: "${POS_LOG_LEVEL:-info}"
+      POS_MIN_FREE_MB: "${POS_MIN_FREE_MB:-500}"
+    volumes:
+      - store:/data
+      - keys:/keys
+      # Put this on another disk or a network share. A copy on the same disk does not survive that disk.
+      - "${POS_BACKUP_DIR:-./backups}:/backups"
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "10" } }
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: { app: { condition: service_healthy } }
+    ports: ["80:80", "443:443"]
+    environment:
+      POS_SITE: "${POS_SITE:?Set POS_SITE in .env}"
+      POS_TLS: "${POS_TLS:-}"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+volumes: { store: {}, keys: {}, caddy-data: {}, caddy-config: {} }
