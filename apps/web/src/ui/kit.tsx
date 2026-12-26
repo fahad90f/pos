@@ -90,7 +90,7 @@ export function Overlays() {
   const answer = (v: boolean) => { q?.done(v); setQ(null); };
   return (
     <>
-      <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-auto bottom-4 left-1/2 m-0 w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 space-y-2 border-0 bg-transparent p-0">
+      <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-auto top-3 left-1/2 m-0 w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 space-y-2 border-0 bg-transparent p-0">
         {items.map((t) => (
           <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'} className="flex items-center gap-3 rounded-lg bg-ink py-1.5 pr-1.5 pl-4 text-white shadow-xl">
             <span aria-hidden className={cx('size-2.5 flex-none rounded-full', t.tone === 'bad' ? 'bg-[#ff8a80]' : t.tone === 'warn' ? 'bg-[#ffcf70]' : 'bg-[#6fd39a]')} />
@@ -108,7 +108,7 @@ export function Overlays() {
 export function Tabs({ tabs, value, onChange, label }: { tabs: [string, ReactNode][]; value: string; onChange: (v: string) => void; label: string }) {
   const move = (e: React.KeyboardEvent, i: number) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const n = tabs[(i + d + tabs.length) % tabs.length]!; onChange(n[0]); (e.currentTarget.parentElement!.children[(i + d + tabs.length) % tabs.length] as HTMLElement).focus(); };
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line" ref={(el) => { const t = el?.querySelector<HTMLElement>('[aria-selected=true]'); if (el && t && (t.offsetLeft < el.scrollLeft || t.offsetLeft + t.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = t.offsetLeft - 16; }}>
       {tabs.map(([k, l], i) => <button key={k} type="button" role="tab" aria-selected={value === k} tabIndex={value === k ? 0 : -1} onKeyDown={(e) => move(e, i)} onClick={() => onChange(k)} className={cx('min-h-11 whitespace-nowrap border-b-[3px] px-3.5 font-medium', value === k ? 'border-accent text-ink' : 'border-transparent text-soft hover:text-ink')}>{l}</button>)}
     </div>
   );

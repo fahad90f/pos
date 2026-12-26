@@ -162,7 +162,7 @@ export async function planImport(state: State, rows: SourceRow[], o: ImportOptio
       if (brand && normKey(brand) !== (product.brandId ? state.get('brands', product.brandId)!.norm : '')) patch.brand = brand;
       if (Object.keys(patch).length) {
         const list = Object.keys(patch).join(', ');
-        if (o.mode === 'CREATE' || o.mode === 'PRICES') { first.bad = true; add('error', first.n, patch.name ? 'product_name' : patch.category ? 'category' : 'brand', Object.values(patch).join(', '), 'SHARED_CHANGE', `${list} differs from what is saved for ${product.code}.`, `Leave it blank to keep the saved value, or use "Create or update".`); }
+        if (o.mode === 'CREATE' || o.mode === 'PRICES') { first.bad = true; add('error', first.n, patch.name ? 'product_name' : patch.category ? 'category' : 'brand', Object.values(patch).join(', '), 'SHARED_CHANGE', `${list} differs from what is saved for ${product.code}.`, `Leave it blank to keep the saved value, or use "Add new and update existing".`); }
         else add('warning', first.n, patch.name ? 'product_name' : patch.category ? 'category' : 'brand', Object.values(patch).join(', '), 'SHARED_CHANGE', `changing ${list} of ${product.code} affects all ${siblings} of its items.`, 'Confirm this is intended.');
       }
       if (!product.active) { for (const p of fam) if (!state.skuIndex.has(normKey(p.sku))) { p.bad = true; add('error', p.n, 'product_code', p.productCode, 'INACTIVE_PRODUCT', `${product.code} is archived.`, 'Reactivate the product before adding items to it.'); } }
@@ -181,7 +181,7 @@ export async function planImport(state: State, rows: SourceRow[], o: ImportOptio
       planRows.set(p, row);
       if (!p.sku) continue;
       if (v) {
-        if (o.mode === 'CREATE') { err('sku', p.sku, 'SKU_EXISTS', `SKU ${p.sku} already exists. "Create only" never changes existing items.`, 'Remove the row, or choose "Create or update".'); continue; }
+        if (o.mode === 'CREATE') { err('sku', p.sku, 'SKU_EXISTS', `SKU ${p.sku} already exists. "Add new items" never changes existing ones.`, 'Remove the row, or choose "Add new and update existing".'); continue; }
         if (normKey(v.sku) !== normKey(p.sku)) { err('sku', p.sku, 'SKU_RETIRED', `SKU ${p.sku} was renamed to ${v.sku}.`, `Use ${v.sku}.`); continue; }
         const owner = state.get('products', v.productId)!;
         if (owner.codeNorm !== codeNorm) { err('product_code', p.productCode, 'WRONG_PARENT', `${p.sku} belongs to ${owner.code}, not ${p.productCode}.`, `Use product code ${owner.code}.`); continue; }
@@ -201,11 +201,11 @@ export async function planImport(state: State, rows: SourceRow[], o: ImportOptio
         if (p.reorder !== null && p.reorder !== (bal?.reorderLevel ?? 0)) row.changes.push('reorder level');
         if (row.active !== null && row.active !== v.active) { row.changes.push('status'); if (!row.active) add('warning', p.n, 'status', 'INACTIVE', 'DEACTIVATE', `${p.sku} will no longer be sellable${bal?.sellable.q ? ` and still has ${bal.sellable.q} in stock` : ''}.`, 'Confirm this is intended.'); }
         const below = (p.price ?? v.priceMinor) < (p.cost ?? v.costMinor); if (below && (row.changes.includes('price') || row.changes.includes('cost'))) add('warning', p.n, 'price', money(p.price ?? v.priceMinor), 'BELOW_COST', `${p.sku} sells below its cost of ${money(p.cost ?? v.costMinor)}.`, 'Check price and cost.');
-        if (pricesOnly) for (const c of row.changes) if (!['price', 'price source', 'cost'].includes(c)) err(c === 'barcode' ? 'barcode' : c === 'status' ? 'status' : 'reorder_level', '', 'NOT_A_PRICE', `"Prices only" cannot change the ${c} of ${p.sku}.`, 'Clear the cell, or choose "Create or update".');
+        if (pricesOnly) for (const c of row.changes) if (!['price', 'price source', 'cost'].includes(c)) err(c === 'barcode' ? 'barcode' : c === 'status' ? 'status' : 'reorder_level', '', 'NOT_A_PRICE', `"Update prices only" cannot change the ${c} of ${p.sku}.`, 'Clear the cell, or choose "Add new and update existing".');
         if (!p.bad) row.kind = row.changes.length ? 'UPDATE' : 'UNCHANGED';
         continue;
       }
-      if (o.mode === 'UPDATE' || o.mode === 'PRICES') { err('sku', p.sku, 'SKU_UNKNOWN', `SKU ${p.sku} is not in the catalog.`, 'Check the SKU, or choose "Create or update".'); continue; }
+      if (o.mode === 'UPDATE' || o.mode === 'PRICES') { err('sku', p.sku, 'SKU_UNKNOWN', `SKU ${p.sku} is not in the catalog.`, 'Check the SKU, or choose "Add new and update existing".'); continue; }
       const owner = state.tokenIndex.get(normKey(p.sku)); if (owner) err('sku', p.sku, 'SKU_TAKEN', `SKU ${p.sku} is already a barcode of ${state.get('variants', owner)!.sku}.`, 'Choose a different SKU.');
       if (p.price === null && !cellText(at(p.src, 'price'))) err('price', '', 'REQUIRED', `price is blank for the new item ${p.sku}.`, 'Enter a price. Use 0 only if it is really free.');
       if (p.cost === null && !cellText(at(p.src, 'cost'))) err('cost', '', 'REQUIRED', `cost is blank for the new item ${p.sku}.`, 'Enter the unit cost. It values the opening stock.');

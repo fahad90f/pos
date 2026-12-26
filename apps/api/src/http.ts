@@ -92,6 +92,7 @@ export class Router {
 }
 export async function lockSession(app: App, u: UserRec, s: SessionRec) { await app.mutate({ op: 'auth.lock', actor: actorOf(u), requestId: '' }, (tx) => { const cur = tx.get('sessions', s.id); if (cur && !cur.locked) { tx.put('sessions', { ...cur, locked: true }); tx.audit('auth.lock', u.id, u.username); } }); }
 
+const MAX_UPLOAD = 25 * 1024 * 1024;
 export async function buildServer(app: App, auth: Auth): Promise<{ fastify: FastifyInstance; router: Router }> {
   const f = Fastify({ logger: false, trustProxy: app.cfg.trustProxy, bodyLimit: 6 * 1024 * 1024, genReqId: () => randomUUID(), requestTimeout: 120_000, routerOptions: { maxParamLength: 300 } });
   await f.register(cookie);
@@ -99,7 +100,12 @@ export async function buildServer(app: App, auth: Auth): Promise<{ fastify: Fast
     contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], styleSrcAttr: ["'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'], fontSrc: ["'self'"], connectSrc: ["'self'"], manifestSrc: ["'self'"], formAction: ["'self'"], frameAncestors: ["'none'"], baseUri: ["'none'"], ...(app.cfg.secureCookies ? { upgradeInsecureRequests: [] } : {}) } },
     hsts: app.cfg.secureCookies ? { maxAge: 15552000 } : false, crossOriginEmbedderPolicy: false,
   });
-  f.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_r, b, done) => done(null, b));
+  f.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_r, b, done) => done(null, b));
+  // Read an oversized upload to its end (within reason) before refusing it. Closing early would show the browser a broken connection instead of the reason.
+  f.addHook('onRequest', async (req) => {
+    const size = Number(req.headers['content-length'] ?? 0); if (size <= MAX_UPLOAD || size > 8 * MAX_UPLOAD) return;
+    await new Promise<void>((done) => { req.raw.once('end', done).once('close', done).once('error', () => done()).resume(); }); throw new AppError(413, 'TOO_LARGE', 'That file is too large. The limit is 25 MB.');
+  });
   f.addHook('onRequest', async (req) => {
     if (['GET', 'HEAD'].includes(req.method)) return; const o = req.headers.origin;
     if (o && !(app.cfg.publicOrigins.includes(o) || o === `${req.protocol}://${req.host}` || (!app.cfg.publicOrigins.length && o.replace(/^https?:\/\//, '') === req.host))) throw new AppError(403, 'ORIGIN', 'Requests from another site are not accepted.');

@@ -165,15 +165,14 @@ export class State implements View {
     for (const vid of this.variantsByProduct.get(productId) ?? []) {
       const v = this.tables.variants.get(vid)!;
       s.variants++;
-      const b = this.tables.balances.get(balanceId(vid, locationId));
-      const q = v.components.length ? availableOf(this, vid, locationId) : (b?.sellable.q ?? 0);
+      const { q, low } = stockLevel(this, vid, locationId);
       s.stock += v.components.length ? 0 : q;
       if (!v.active) continue;
       s.active++;
       if (s.minPrice === null || v.priceMinor < s.minPrice) s.minPrice = v.priceMinor;
       if (s.maxPrice === null || v.priceMinor > s.maxPrice) s.maxPrice = v.priceMinor;
       if (q <= 0) s.soldOut++;
-      if (b && !v.components.length && q <= b.reorderLevel) s.low++;
+      if (low) s.low++;
     }
     this.stats.set(key, s);
     return s;
@@ -212,6 +211,12 @@ export function availableOf(view: View, variantId: string, locationId: string): 
   if (!v) return 0;
   if (v.components.length) return Math.min(...v.components.map((c) => Math.floor(availableOf(view, c.variantId, locationId) / c.qty)));
   return view.get('balances', balanceId(variantId, locationId))?.sellable.q ?? 0;
+}
+
+/** What can be sold against the reorder level. Never stocked counts as zero; a bundle has no level of its own. Every screen and report uses this one rule. */
+export function stockLevel(view: View, variantId: string, locationId: string) {
+  const q = availableOf(view, variantId, locationId); const b = view.get('balances', balanceId(variantId, locationId)); const reorder = b?.reorderLevel ?? 0;
+  return { q, reorder, target: b?.targetLevel ?? 0, low: !view.get('variants', variantId)!.components.length && q <= reorder };
 }
 
 function deepFreeze(o: unknown) {

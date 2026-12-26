@@ -57,7 +57,7 @@ export function Handover() {
 }
 
 /* ---------- During and at the end of a shift ---------- */
-interface ShiftReport { shift: ShiftBrief & { closedAt: string | null; closedByName: string | null; countedMinor: number | null; countLines: Counted; varianceMinor: number | null; note: string; businessDate: string }; blind: boolean; expectedMinor: number | null; varianceLimitMinor: number; by: Record<string, { count: number; amountMinor: number | null }>; entries: { id: string; at: string; type: string; amountMinor: number; docNo: string; reason: string; actorName: string }[] }
+export interface ShiftReport { shift: ShiftBrief & { closedAt: string | null; closedByName: string | null; countedMinor: number | null; countLines: Counted; varianceMinor: number | null; note: string; businessDate: string }; blind: boolean; expectedMinor: number | null; varianceLimitMinor: number; by: Record<string, { count: number; amountMinor: number | null }>; entries: { id: string; at: string; type: string; amountMinor: number; docNo: string; reason: string; actorName: string }[] }
 const NAMES: [string, string][] = [['OPENING', 'Opening cash'], ['SALE', 'Sales'], ['EXCHANGE', 'Exchange differences'], ['REFUND', 'Returns'], ['PAID_IN', 'Paid in'], ['PAID_OUT', 'Paid out'], ['DROP', 'Dropped to the safe'], ['EXPENSE', 'Expenses']];
 const nameOf = (t: string) => NAMES.find((n) => n[0] === t)?.[1] ?? t;
 const overShort = (v: number) => (v === 0 ? 'Exact' : v > 0 ? `Over by ${cash(v)}` : `Short by ${cash(-v)}`);

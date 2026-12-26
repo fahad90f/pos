@@ -1,5 +1,5 @@
 import { normKey, cleanBarcode, type AdminProductRow, type AdminVariantRow, type CatalogCard, type PickerState, type VariantBrief, type VariantRec } from '@pos/contracts';
-import { availableOf, balanceId, optionText, optionsOf, sortedValues, unitOf, type State } from '@pos/domain';
+import { availableOf, balanceId, optionText, optionsOf, sortedValues, stockLevel, unitOf, type State } from '@pos/domain';
 
 export const tokensOf = (q: string) => q.toLowerCase().normalize('NFKC').split(/\s+/).filter(Boolean).slice(0, 10);
 const spread = new WeakMap<object, string>();
@@ -75,11 +75,11 @@ export function filterVariants(s: State, f: VariantFilter, loc: string): string[
   const tokens = tokensOf(f.q ?? ''); const exact = f.q?.trim() ? resolveCode(s, f.q)?.id : undefined; const opts = Object.entries(f.options ?? {}).filter(([, v]) => v.length).map(([a, v]) => [a, new Set(v)] as const); const out: string[] = [];
   const source = f.productId ? (s.variantsByProduct.get(f.productId) ?? []) : s.tables.variants.keys();
   for (const id of source) {
-    const v = s.get('variants', id)!; const status = f.status ?? 'all'; if (status === 'active' ? !v.active : status === 'archived' ? v.active : false) continue;
+    const v = s.get('variants', id)!; const status = f.status ?? 'all'; if (status === 'active' ? !v.active || !s.get('products', v.productId)!.active : status === 'archived' ? v.active && s.get('products', v.productId)!.active : false) continue;
     if (f.minPrice !== undefined && v.priceMinor < f.minPrice) continue; if (f.maxPrice !== undefined && v.priceMinor > f.maxPrice) continue;
     if (opts.some(([a, set]) => !set.has(v.options[a] ?? ''))) continue;
     if (f.categoryId || f.brandId) { const p = s.get('products', v.productId)!; if ((f.categoryId && p.categoryId !== f.categoryId) || (f.brandId && p.brandId !== f.brandId)) continue; }
-    if (f.stock && f.stock !== 'all') { const b = s.get('balances', balanceId(id, loc)); const q = b?.sellable.q ?? 0; if (f.stock === 'in' ? q <= 0 : f.stock === 'out' ? q > 0 : q > (b?.reorderLevel ?? 0)) continue; }
+    if (f.stock && f.stock !== 'all') { const { q, low } = stockLevel(s, id, loc); if (f.stock === 'in' ? q <= 0 : f.stock === 'out' ? q > 0 : !low) continue; if (f.stock !== 'in' && !f.productId && s.get('products', v.productId)!.draft) continue; }
     if (tokens.length && exact !== id) { const t = text(s, id); if (!tokens.every((x) => has(t, x))) continue; }
     out.push(id);
   }
