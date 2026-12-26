@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { AppError, SCHEMA_VERSION, conflict, type TableName } from '@pos/contracts';
-import { State, Tx, bootstrap, newId, SYSTEM, type Actor, type Change, breathe, validateRecord } from '@pos/domain';
+import { State, Tx, bootstrap, newId, SYSTEM, type Actor, type Change, breathe, turnOver, urgently, validateRecord } from '@pos/domain';
 import { Journal, RecoveryIncident, StorageError, sha256, type Applier, type FaultPoint } from '@pos/storage-json';
 import type { Config } from './config.ts';
 
@@ -19,7 +19,7 @@ export class App {
 
   constructor(cfg: Config, log: Log) { this.cfg = cfg; this.log = log; this.events.setMaxListeners(200); this.journal = this.makeJournal(); }
   private makeJournal() {
-    return new Journal(this.cfg.dataDir, { schemaVersion: SCHEMA_VERSION, log: (m, x) => this.log('warn', m, x), ...(this.cfg.fault ? { fault: (p: FaultPoint, op: string) => this.injectFault(p, op) } : {}) });
+    return new Journal(this.cfg.dataDir, { schemaVersion: SCHEMA_VERSION, breathe, log: (m, x) => this.log('warn', m, x), ...(this.cfg.fault ? { fault: (p: FaultPoint, op: string) => this.injectFault(p, op) } : {}) });
   }
   /** Test mode only: stop dead at a chosen point of a chosen operation. */
   private injectFault(p: FaultPoint, op: string) { const [point, target] = this.cfg.fault!.split('/'); if (point === p && target === op) process.kill(process.pid, 'SIGKILL'); }
@@ -37,7 +37,7 @@ export class App {
       this.recovery = { replayed: r.replayed, snapshot: r.snapshot, warnings: r.warnings, ms: Math.round(performance.now() - t0) };
       if (r.created && !o.readOnly) await this.mutate({ op: 'bootstrap', actor: SYSTEM, requestId: 'startup' }, (tx) => { bootstrap(tx); return null; });
       else if (!this.state.settings) throw new RecoveryIncident('The store settings are missing from the recovered data.', 'commits', 'Restore from a backup.');
-      this.ready = true;
+      this.ready = true; if (!o.readOnly) this.indexWords();
       this.log('info', 'Store opened', { sequence: this.state.seq, ...this.recovery });
     } catch (e) {
       if (!(e instanceof RecoveryIncident)) throw e;
@@ -73,20 +73,25 @@ export class App {
     this.applier.seq = seq; const topics = [...new Set(changes.map((c) => c.t))].filter((t) => !['audit', 'idempotency', 'counters', 'sessions'].includes(t));
     if (topics.length) this.events.emit('commit', { seq, topics, op });
     this.sinceSnapshot += 1 + Math.floor(changes.length / 500);
+    if (this.state.words.waiting > 200) this.indexWords();
     if (this.sinceSnapshot >= 1000) { this.sinceSnapshot = 0; void this.journal.snapshot(this.applier).catch((e) => this.log('error', 'Checkpoint failed', { message: (e as Error).message })); }
   }
+
+  private indexing = false;
+  /** Read new search words a few at a time, between requests. */
+  indexWords() { if (this.indexing) return; this.indexing = true; const step = () => { if (this.state.indexWords(250) && !this.closing) setImmediate(step); else this.indexing = false; }; setImmediate(step); }
 
   /** Run one operation inside the writer. `fn` must be synchronous, so nothing can change underneath it. */
   async mutate<T>(m: WriteMeta, fn: (tx: Tx) => T, after?: (r: T) => void): Promise<{ result: T; replayed: boolean }> {
     if (!this.ready && m.op !== 'bootstrap') throw new AppError(503, 'NOT_READY', 'The store is not available.');
     const tag = m.idem ? `${m.op}:${m.idem.key}` : null; if (tag) this.inFlight.add(tag);
     try {
-      return await this.enqueue(async () => {
+      return await urgently(() => this.enqueue(async () => {
         const again = this.replay(m); if (again) return { result: again.result as T, replayed: true };
         this.guard(); const tx = new Tx(this.state, m.actor, new Date(), m.requestId); const result = fn(tx); if (!tx.changes.size) return { result, replayed: false };
         this.rememberResult(tx, m, result); const changes = tx.finish(); const seq = await this.journal.commit(this.commitMeta(m, tx, newId('tx')), changes);
         this.state.apply(changes, seq); after?.(result); this.published(seq, changes, m.op); return { result, replayed: false };
-      });
+      }));
     } catch (e) { throw this.toAppError(e); } finally { if (tag) this.inFlight.delete(tag); }
   }
 
@@ -104,7 +109,7 @@ export class App {
       for (let attempt = 0; attempt < 4; attempt++) {
         const again = this.replay(m); if (again) return { result: again.result as T, replayed: true }; this.guard();
         const tx = new Tx(this.state, m.actor, new Date(), m.requestId); tx.reads = new Map(); progress?.('Preparing'); const result = await prepare(tx); this.rememberResult(tx, m, result);
-        const changes: Change[] = []; let n = 0; for (const c of tx.changes.values()) { changes.push(c.r === null ? c : { ...c, r: validateRecord(c.t, c.r) }); if (++n % 2000 === 0) await breathe(); }
+        const changes: Change[] = []; for (const c of tx.changes.values()) { changes.push(c.r === null ? c : { ...c, r: validateRecord(c.t, c.r) }); if (turnOver()) await breathe(); }
         const txId = newId('tx'); progress?.('Writing'); const payloads = await this.journal.stage(txId, changes); progress?.('Publishing');
         try {
           const done = await this.enqueue(async () => {

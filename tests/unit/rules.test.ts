@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allocate, cleanBarcode, comboKeyOf, formatMoney, formatScaled, gtinValid, mulDiv, normKey, parseDecimal } from '@pos/contracts';
-import { addDays, detectHeader, stamp, suggestMapping, taxOf } from '@pos/domain';
+import { WordIndex, addDays, detectHeader, hasWord, spreadWords, stamp, suggestMapping, taxOf } from '@pos/domain';
 
 const ok = (s: string, d = 2, c: 'dot' | 'comma' = 'dot') => { const r = parseDecimal(s, d, c); return r.ok ? r.value : r.reason; };
 describe('money', () => {
@@ -16,3 +16,14 @@ describe('codes and options', () => {
   it('suggests a mapping and finds a header in row 6', () => { expect(suggestMapping(['Colour', 'option:Capacity', 'Sale Rate', 'Mystery']).map((c) => c.field)).toEqual(['option:color', 'option:capacity', 'price', '']); expect(detectHeader([{ n: 2, c: ['', 'Product catalog import'] }, { n: 6, c: ['', 'product_code', 'sku', 'price'] }])).toBe(6); });
 });
 describe('business days', () => { it('changes day at local midnight', () => { expect(stamp(new Date('2026-06-30T18:59:59Z'), 'Asia/Karachi').businessDate).toBe('2026-06-30'); expect(stamp(new Date('2026-06-30T19:00:00Z'), 'Asia/Karachi')).toMatchObject({ businessDate: '2026-07-01', offset: '+05:00' }); expect(addDays('2026-02-28', 1)).toBe('2026-03-01'); }); });
+
+describe('Word index', () => {
+  const texts = new Map<string, string>(); const idx = new WordIndex(); const put = (id: string, t: string) => { texts.set(id, spreadWords(t)); idx.touch(id); }; const read = (id: string) => texts.get(id)!;
+  const slow = (tokens: string[]) => [...texts].filter(([, t]) => tokens.every((x) => hasWord(t, x))).map(([id]) => id); const fast = (tokens: string[]) => { idx.catchUp(read); const c = idx.candidates(tokens, 1e9); return c!.filter((id) => tokens.every((x) => hasWord(read(id), x))); };
+  it('finds the same items as reading every one, also after names change', () => {
+    const colors = ['Black', 'Blue', 'Navy']; const sizes = ['S', 'M', 'XL']; let n = 0; for (const c of colors) for (const z of sizes) for (const m of ['Cotton', 'Linen']) put(`v${++n}`, `TEE-${c.slice(0, 3)}-${z} 77000${n} Everyday Tee ${c} ${z} ${m}`);
+    const asks = [['bl'], ['m'], ['black', 'm'], ['tee', 'lin'], ['nav', 'xl', 'cotton'], ['770001'], ['tee-bla-s'], ['zzz'], ['x'], ['xl', 'xl']]; for (const q of asks) expect(fast(q), q.join(' ')).toEqual(slow(q));
+    put('v1', 'NEW-1 Renamed Thing Black'); put('v2', texts.get('v2')!); put('v3', 'TEE-GRN Everyday Tee Green M'); put('v1', 'TEE-BLA-S 770001 Everyday Tee Black S Cotton'); for (const q of [...asks, ['green'], ['renamed'], ['thing', 'black']]) expect(fast(q), q.join(' ')).toEqual(slow(q));
+  });
+  it('gives up when it would have to check too many', () => { idx.catchUp(read); expect(idx.candidates(['tee'], 3)).toBeNull(); expect(idx.candidates(['tee', '770001'], 20)!.length).toBeLessThan(20); });
+});

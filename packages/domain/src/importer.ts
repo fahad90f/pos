@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson, cleanBarcode, cleanText, comboKeyOf, conflict, formatMoney, mulDiv, normKey, parseDecimal, slugCode, type ColumnInfo, type DecimalConvention, type ImportModeT, type Issue, type PlanProduct, type PlanRow, type Rec } from '@pos/contracts';
 import { addVariant, attrKey, createProduct, findValue, patchProduct, patchVariant } from './catalog.ts';
-import { breathe } from './generate.ts';
+import { breathe, turnOver } from './pace.ts';
 import { balanceId, type State } from './state.ts';
 import { extend, postStock, unitOf } from './stock.ts';
 import { newId, type Tx } from './tx.ts';
@@ -79,9 +79,9 @@ export async function planImport(state: State, rows: SourceRow[], o: ImportOptio
   const optionFields = [...col.keys()].filter((f) => f.startsWith('option:'));
   const at = (r: SourceRow, f: string): Cell | undefined => { const i = col.get(f); return i === undefined ? undefined : r.c[i]; };
 
-  const parsed: Parsed[] = []; let k = 0;
+  const parsed: Parsed[] = [];
   for (const r of rows) {
-    if (++k % 1500 === 0) await breathe();
+    if (turnOver()) await breathe();
     const p: Parsed = { n: r.n, productCode: '', productName: '', sku: '', barcode: '', options: {}, price: null, cost: null, opening: null, openingGiven: false, reorder: null, category: '', brand: '', status: null, bad: false, src: r };
     const err = (f: string, v: string, code: string, msg: string, fix: string) => { p.bad = true; add('error', r.n, f, v, code, msg, fix); };
     const text = (f: string, max: number): string => {
@@ -244,7 +244,7 @@ export async function applyImport(tx: Tx, plan: ImportPlan, o: ImportOptions, me
   if (plan.counts.errors) throw conflict('IMPORT_HAS_ERRORS', 'Fix the errors before importing.');
   const id = newId('imp'); const docNo = meta.filename.slice(0, 80); const undo: Rec<'importUndo'> = { id, products: [], variants: [] };
   const rowsBy = new Map<string, PlanRow[]>(); for (const r of plan.rows) { const k = normKey(r.productCode); const a = rowsBy.get(k); if (a) a.push(r); else rowsBy.set(k, [r]); }
-  const labelOf = (key: string) => o.headers[o.mapping.indexOf(`option:${key}`)]?.replace(/^option\s*:\s*/i, '') ?? key; let n = 0;
+  const labelOf = (key: string) => o.headers[o.mapping.indexOf(`option:${key}`)]?.replace(/^option\s*:\s*/i, '') ?? key;
   for (const p of plan.products) {
     const rows = rowsBy.get(normKey(p.code)) ?? []; let productId = p.id;
     if (!productId) {
@@ -256,7 +256,7 @@ export async function applyImport(tx: Tx, plan: ImportPlan, o: ImportOptions, me
       undo.products.push({ id: productId, created: false, afterVersion: 0, before: { name: before.name, categoryId: before.categoryId, brandId: before.brandId } });
     }
     for (const r of rows) {
-      if (++n % 1000 === 0) await breathe();
+      if (turnOver()) await breathe();
       if (r.kind === 'NEW') {
         const v = addVariant(tx, tx.get('products', productId)!, { sku: r.sku, barcodes: r.barcode ? [{ code: r.barcode }] : [], options: r.options, priceMinor: r.price, costMinor: r.cost, openingQty: r.opening, reorderLevel: r.reorder ?? 0, active: r.active ?? true }, { locationId: o.locationId, docType: 'IMPORT', docId: id, docNo, reason: `Import row ${r.n}` });
         undo.variants.push({ id: v.id, created: true, afterVersion: v.version, stockVersion: tx.get('balances', balanceId(v.id, o.locationId))!.stockVersion, openingQty: r.opening, before: null });

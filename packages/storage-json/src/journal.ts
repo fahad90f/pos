@@ -10,7 +10,7 @@ export interface CommitMeta { txId: string; at: string; businessDate: string; ac
 export interface Envelope extends CommitMeta { schemaVersion: number; seq: number; prev: string; changes: Change[]; payloads: PayloadRef[] }
 export interface Applier { applyChanges(changes: Change[], seq: number): void; snapshotTables(): { name: string; records: unknown[] }[]; loadRecords(table: string, records: unknown[]): void; seq: number }
 export type FaultPoint = 'before-publish' | 'after-publish' | 'before-ack';
-export interface JournalOptions { schemaVersion: number; inlineLimit?: number; chunkSize?: number; keepSnapshots?: number; fault?: (p: FaultPoint, op: string) => void | Promise<void>; log?: (msg: string, extra?: object) => void }
+export interface JournalOptions { schemaVersion: number; inlineLimit?: number; chunkSize?: number; keepSnapshots?: number; /** Called between the pieces of a large write, so other work gets its turn. */ breathe?: () => Promise<void>; fault?: (p: FaultPoint, op: string) => void | Promise<void>; log?: (msg: string, extra?: object) => void }
 
 const BUCKET = 1000;
 const pad = (n: number, w: number) => String(n).padStart(w, '0');
@@ -22,7 +22,6 @@ function unseal(raw: string, file: string): Envelope {
   if (nl !== 64 || sha256(body) !== sum) throw new RecoveryIncident(`Commit ${file} is damaged: its checksum does not match.`, file, 'Restore this file from the most recent backup. Do not delete it.');
   return JSON.parse(body) as Envelope;
 }
-const breathe = () => new Promise<void>((r) => setImmediate(r));
 
 /**
  * Append-only journal of numbered commits. A commit exists once its complete, flushed file has been
@@ -38,6 +37,7 @@ export class Journal {
   snapshotSeq = 0; private snapshotting: Promise<void> | null = null;
   constructor(dir: string, opts: JournalOptions) { this.dir = path.resolve(dir); this.opts = { inlineLimit: 1500, chunkSize: 2000, keepSnapshots: 3, ...opts }; }
   private p(...x: string[]) { return path.join(this.dir, ...x); }
+  private readonly breathe = () => this.opts.breathe?.() ?? new Promise<void>((r) => setImmediate(r));
   private log(m: string, extra?: object) { this.opts.log?.(m, extra); }
 
   /** Take ownership, then rebuild state: newest good checkpoint first, then every later commit in order. */
@@ -59,7 +59,7 @@ export class Journal {
       const { envelope, checksum } = await this.read(seq);
       if (envelope.prev !== this.lastChecksum) throw new RecoveryIncident(`Commit ${seq} does not follow commit ${seq - 1}: the history was altered.`, commitPath(seq), 'Restore the commits folder from a backup.');
       applier.applyChanges(await this.changesOf(envelope), seq); this.lastChecksum = checksum;
-      if (seq % 200 === 0) await breathe();
+      if (seq % 200 === 0) await this.breathe();
     }
     this.seq = head; this.snapshotSeq = base; applier.seq = head;
     if (!o.readOnly) await this.cleanup();
@@ -106,7 +106,7 @@ export class Journal {
     try {
       for (let i = 0; i < changes.length; i += this.opts.chunkSize) {
         const part = changes.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = path.join(dir, `${pad(refs.length + 1, 5)}.json`);
-        await writeNew(this.p(file), body); refs.push({ path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await breathe();
+        await writeNew(this.p(file), body); refs.push({ path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await this.breathe();
       }
       await syncDir(this.p(dir));
     } catch (e) { await fsp.rm(this.p(dir), { recursive: true, force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e); }
@@ -155,7 +155,7 @@ export class Journal {
       const name = pad(seq, 12); const tmp = this.p('snapshots', `.tmp-${name}`); await fsp.rm(tmp, { recursive: true, force: true }); await ensureDir(tmp); const files: (PayloadRef & { table: string })[] = [];
       for (const t of tables) for (let i = 0, n = 0; i < t.records.length; i += this.opts.chunkSize, n++) {
         const part = t.records.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = `${t.name}-${pad(n, 5)}.json`;
-        await writeNew(path.join(tmp, file), body); files.push({ table: t.name, path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await breathe();
+        await writeNew(path.join(tmp, file), body); files.push({ table: t.name, path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await this.breathe();
       }
       const body = JSON.stringify({ schemaVersion: this.opts.schemaVersion, seq, at: new Date().toISOString(), batches, files }); await writeNew(path.join(tmp, 'manifest.json'), `${sha256(body)}\n${body}`); await syncDir(tmp);
       await fsp.rename(tmp, this.p('snapshots', name)); await syncDir(this.p('snapshots')); this.snapshotSeq = seq;
@@ -169,7 +169,7 @@ export class Journal {
     if (sha256(body) !== raw.slice(0, 64)) throw new Error('manifest checksum does not match'); const m = JSON.parse(body) as { schemaVersion: number; seq: number; batches: string[]; files: (PayloadRef & { table: string })[] };
     if (m.seq !== seq || m.schemaVersion !== this.opts.schemaVersion) throw new Error('manifest does not match this version'); const parts: { table: string; records: unknown[] }[] = [];
     // Check every part before loading any, so a bad checkpoint leaves nothing behind.
-    for (const f of m.files) { const b = await fsp.readFile(path.join(dir, f.path)); if (b.length !== f.bytes || sha256(b) !== f.sha256) throw new Error(`${f.path} is damaged`); parts.push({ table: f.table, records: JSON.parse(b.toString('utf8')) as unknown[] }); await breathe(); }
+    for (const f of m.files) { const b = await fsp.readFile(path.join(dir, f.path)); if (b.length !== f.bytes || sha256(b) !== f.sha256) throw new Error(`${f.path} is damaged`); parts.push({ table: f.table, records: JSON.parse(b.toString('utf8')) as unknown[] }); await this.breathe(); }
     for (const p of parts) applier.loadRecords(p.table, p.records); applier.seq = seq; this.batches = new Set(m.batches);
   }
 

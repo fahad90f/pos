@@ -1,9 +1,9 @@
+import { breathe, turnOver } from './pace.ts';
 import { comboKeyOf, conflict, invalid, normKey, type GeneratedRow, type ProductRec } from '@pos/contracts';
 import { addVariant, attrKey, computedPrice, ensureAttribute, ensureValue, renderSku } from './catalog.ts';
 import type { Tx } from './tx.ts';
 
 export const GENERATION_LIMIT = 50_000;
-export const breathe = () => new Promise<void>((r) => setImmediate(r));
 
 export interface GenerationSpec {
   productId: string; options: { key: string; label?: string; values: string[] }[]; exclusions: Record<string, string[]>[];
@@ -33,7 +33,7 @@ export async function previewGeneration(tx: Tx, spec: GenerationSpec): Promise<{
   const pattern = tx.state.settings!.catalog.skuPattern; const rows: GeneratedRow[] = []; const taken = new Set<string>(); const total = Number(count); const idx = ids.map(() => 0);
   let seq = tx.get('counters', 'skuSeq')?.value ?? 0;
   for (let i = 0; i < total; i++) {
-    if (i % 2000 === 1999) await breathe();
+    if (turnOver()) await breathe();
     const options = Object.fromEntries(ids.map((id, k) => [id, values[k]![idx[k]!]!])); const comboKey = comboKeyOf(options);
     const existing = tx.comboOwner(product.id, comboKey); const excluded = rules.some((r) => r.every((c) => c.set.has(options[c.id]!)));
     let sku = ''; let note = '';
@@ -55,7 +55,7 @@ export async function previewGeneration(tx: Tx, spec: GenerationSpec): Promise<{
 export async function commitGeneration(tx: Tx, spec: GenerationSpec, preview: { rows: GeneratedRow[]; keys: string[] }, skip: Set<number>, locationId: string) {
   const again = await previewGeneration(tx, spec); let created = 0;
   for (const r of again.rows) {
-    if (r.i % 1000 === 999) await breathe();
+    if (turnOver()) await breathe();
     const shown = preview.rows[r.i];
     if (!shown || shown.sku !== r.sku || shown.status !== r.status || shown.priceMinor !== r.priceMinor) throw conflict('PREVIEW_STALE', 'The catalog changed since this preview. Preview again to continue.');
     if (r.status !== 'NEW' || skip.has(r.i)) continue;

@@ -1,5 +1,6 @@
 import { TABLES, normKey, type BalanceRec, type ProductRec, type Rec, type TableName, type VariantRec } from '@pos/contracts';
 import { stamp } from './time.ts';
+import { WordIndex, hasWord, spreadWords } from './words.ts';
 
 export interface Change { t: TableName; id: string; r: unknown }
 export type Tables = { [K in TableName]: Map<string, Rec<K>> };
@@ -10,6 +11,8 @@ export interface View {
 }
 export interface ProductStats {
   variants: number; active: number; minPrice: number | null; maxPrice: number | null; stock: number; low: number; soldOut: number;
+  /** Items at or below their reorder level, and items with none left, whether on sale or not. */
+  lowIds: string[]; outIds: string[];
 }
 const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 export const balanceId = (variantId: string, locationId: string) => `${variantId}@${locationId}`;
@@ -56,11 +59,17 @@ export class State implements View {
   supplierDocs = new Map<string, string>();
   dates: string[] = [];
 
+  private shelves = new Map<string, Map<string, BalanceRec>>();
   private stats = new Map<string, ProductStats>();
   private optionIdx = new Map<string, Map<string, Set<string>>>();
   private hay = new Map<string, string>();
+  /** Search words of every item. Filled in the background after a start or an import; a search finishes what is left. */
+  words = new WordIndex();
+  private readonly textOf = (id: string) => this.haystack(id);
 
   get<T extends TableName>(t: T, id: string): Rec<T> | undefined { return this.tables[t].get(id); }
+  /** The same record as get('balances', …) without building its key, which adds up over 100,000 items. */
+  balance(variantId: string, locationId: string): BalanceRec | undefined { return this.shelves.get(locationId)?.get(variantId); }
   all<T extends TableName>(t: T): IterableIterator<Rec<T>> { return this.tables[t].values() as IterableIterator<Rec<T>>; }
   get settings() { return this.tables.settings.get('settings'); }
 
@@ -83,7 +92,7 @@ export class State implements View {
         const p = next as ProductRec; const o = prev as ProductRec | undefined;
         this.productByCode.set(p.codeNorm, id);
         if (!this.variantsByProduct.has(id)) this.variantsByProduct.set(id, []);
-        if (o && (o.name !== p.name || o.code !== p.code || o.brandId !== p.brandId || o.categoryId !== p.categoryId || o.attributeIds !== p.attributeIds)) for (const v of this.variantsByProduct.get(id)!) this.hay.delete(v);
+        if (o && (o.name !== p.name || o.code !== p.code || o.brandId !== p.brandId || o.categoryId !== p.categoryId || o.attributeIds !== p.attributeIds)) for (const v of this.variantsByProduct.get(id)!) this.reword(v);
         break;
       }
       case 'variants': {
@@ -100,14 +109,14 @@ export class State implements View {
         this.comboIndex.set(`${v.productId}|${v.comboKey}`, id);
         this.dropStats(v.productId);
         if (!o || o.comboKey !== v.comboKey || o.active !== v.active) this.optionIdx.delete(v.productId);
-        this.hay.delete(id);
+        this.reword(id);
         break;
       }
-      case 'balances': { const v = this.tables.variants.get((next as BalanceRec).variantId); if (v) this.dropStats(v.productId); break; }
+      case 'balances': { const b = next as BalanceRec; let at = this.shelves.get(b.locationId); if (!at) this.shelves.set(b.locationId, (at = new Map())); at.set(b.variantId, b); const v = this.tables.variants.get(b.variantId); if (v) this.dropStats(v.productId); break; }
       case 'attributes': {
         const a = next as Rec<'attributes'>; const o = prev as Rec<'attributes'> | undefined;
         this.attributeByKey.set(a.key, id);
-        if (o && o.values.some((x, i) => a.values[i]?.label !== x.label)) this.hay.clear();
+        if (o && o.values.some((x, i) => a.values[i]?.label !== x.label)) this.rewordAll();
         break;
       }
       case 'categories': this.reNorm(this.categoryByNorm, id, prev, next); break;
@@ -146,8 +155,15 @@ export class State implements View {
   }
   private reNorm(m: Map<string, string>, id: string, prev: unknown, next: unknown, clearHay = true) {
     const o = prev as { norm: string } | undefined; const n = next as { norm: string };
-    if (o && o.norm !== n.norm) { m.delete(o.norm); if (clearHay) this.hay.clear(); }
+    if (o && o.norm !== n.norm) { m.delete(o.norm); if (clearHay) this.rewordAll(); }
     m.set(n.norm, id);
+  }
+  private reword(vid: string) { this.hay.delete(vid); this.words.touch(vid); }
+  private rewordAll() { this.hay.clear(); for (const id of this.tables.variants.keys()) this.words.touch(id); }
+  indexWords(max?: number) { this.words.catchUp(this.textOf, max); return this.words.waiting; }
+  /** Items whose text has every token, in catalog order. Null when looking through `max` items one by one is no more work. */
+  findItems(tokens: string[], max: number): string[] | null {
+    this.indexWords(); const found = this.words.candidates(tokens, max); return found && found.filter((id) => { const h = this.haystack(id); return tokens.every((t) => hasWord(h, t)); });
   }
   private addDate(d: string) {
     const last = this.dates[this.dates.length - 1];
@@ -162,12 +178,14 @@ export class State implements View {
     const key = `${productId}@${locationId}`;
     let s = this.stats.get(key);
     if (s) return s;
-    s = { variants: 0, active: 0, minPrice: null, maxPrice: null, stock: 0, low: 0, soldOut: 0 };
+    s = { variants: 0, active: 0, minPrice: null, maxPrice: null, stock: 0, low: 0, soldOut: 0, lowIds: [], outIds: [] };
     for (const vid of this.variantsByProduct.get(productId) ?? []) {
       const v = this.tables.variants.get(vid)!;
       s.variants++;
       const { q, low } = stockLevel(this, vid, locationId);
       s.stock += v.components.length ? 0 : q;
+      if (low) s.lowIds.push(vid);
+      if (q <= 0) s.outIds.push(vid);
       if (!v.active) continue;
       s.active++;
       if (s.minPrice === null || v.priceMinor < s.minPrice) s.minPrice = v.priceMinor;
@@ -193,25 +211,26 @@ export class State implements View {
     return m;
   }
 
-  /** Space-delimited lowercase search text of one variant. */
+  /** Space-delimited lowercase search text of one variant. Codes are also split at dashes. */
   haystack(vid: string): string {
     let h = this.hay.get(vid);
     if (h) return h;
     const v = this.tables.variants.get(vid)!; const p = this.tables.products.get(v.productId)!;
     const parts = [v.sku, ...v.barcodes.map((b) => b.code), p.code, p.name, p.brandId ? this.tables.brands.get(p.brandId)?.name : '', p.categoryId ? this.tables.categories.get(p.categoryId)?.name : '',
       ...p.attributeIds.map((a) => this.tables.attributes.get(a)?.values.find((x) => x.id === v.options[a])?.label ?? '')];
-    h = ` ${parts.join(' ').toLowerCase()} `;
+    h = spreadWords(parts.join(' '));
     this.hay.set(vid, h);
     return h;
   }
 }
 
+const balanceOf = (view: View, variantId: string, locationId: string) => (view === view.state ? view.state.balance(variantId, locationId) : view.get('balances', balanceId(variantId, locationId)));
 /** Units of a variant that can be sold now at a location. Bundles derive theirs from components. */
 export function availableOf(view: View, variantId: string, locationId: string): number {
   const v = view.get('variants', variantId);
   if (!v) return 0;
   if (v.components.length) return Math.min(...v.components.map((c) => Math.floor(availableOf(view, c.variantId, locationId) / c.qty)));
-  return (view.get('balances', balanceId(variantId, locationId))?.sellable.q ?? 0) - expiredOf(view, variantId, locationId);
+  return (balanceOf(view, variantId, locationId)?.sellable.q ?? 0) - expiredOf(view, variantId, locationId);
 }
 /** Units still on the shelf whose date has passed. They stay in stock and in its value until written off, but cannot be sold. */
 function expiredOf(view: View, variantId: string, locationId: string): number {
@@ -223,7 +242,7 @@ function expiredOf(view: View, variantId: string, locationId: string): number {
 
 /** What can be sold against the reorder level. Never stocked counts as zero; a bundle has no level of its own. Every screen and report uses this one rule. */
 export function stockLevel(view: View, variantId: string, locationId: string) {
-  const q = availableOf(view, variantId, locationId); const b = view.get('balances', balanceId(variantId, locationId)); const reorder = b?.reorderLevel ?? 0;
+  const q = availableOf(view, variantId, locationId); const b = balanceOf(view, variantId, locationId); const reorder = b?.reorderLevel ?? 0;
   return { q, reorder, target: b?.targetLevel ?? 0, low: !view.get('variants', variantId)!.components.length && q <= reorder };
 }
 
