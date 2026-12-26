@@ -5,7 +5,7 @@
 | Check | Result |
 | --- | --- |
 | Server and rules, `npm test` | **140 of 140 passed** in 14 files |
-| Browser, `npm run test:e2e` | **114 of 114 passed** |
+| Browser, `npm run test:e2e` | **115 of 115 passed** |
 | The same with every store in a database | 101 of 101 and 114 of 114 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |

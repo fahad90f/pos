@@ -28,7 +28,7 @@ export function VariantPicker({ productId, name, start = '', onPick, onClose }: 
         <Loaded q={state}>{(d) => { const one = d.matches === 1 ? d.variants[0]! : null; return (
           <div>
             <div className="space-y-4">
-              {d.options.map((o) => { const chosen = sel.find((x) => x[0] === o.attributeId)?.[1]; const list = o.values.filter((v) => v.count > 0 || v.id === chosen || o.values.length <= 24); return (
+              {d.options.map((o) => { const chosen = sel.find((x) => x[0] === o.attributeId)?.[1]; const long = o.values.length > 24; const some = o.values.filter((v) => v.count > 0 || v.id === chosen || !long); const list = long ? [...some.filter((v) => v.inStock > 0), ...some.filter((v) => !v.inStock)] : some; return ( // In a long list, what can be sold comes first.
                 <fieldset key={o.attributeId}><legend className="mb-1.5 font-medium">{o.label}</legend>
                   <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto p-0.5">
                     {list.map((v) => { const none = v.count === 0; const out = !none && v.inStock === 0; const on = chosen === v.id; return (
