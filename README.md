@@ -1,6 +1,6 @@
 # Retail POS
 
-A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, stock, purchasing, shifts and reports. It runs on your own machine in the browser. Records are kept in private JSON files on the server, with no database.
+A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, stock, purchasing, shifts and reports. It runs in the browser from your own machine, with the records in private JSON files, or on Vercel with the records in a Turso database.
 
 **There is no payment processing.** Every sale is settled in full when you press Complete. "Cash received" is an optional change calculator. The reasons and effects are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -49,7 +49,7 @@ Then open <http://localhost:8080>. The installation code is printed in the termi
 | `npm run build` | Production build into `dist/` |
 | `npm start` | Run the production build |
 | `npm run typecheck`, `npm run lint` | Strict type check, linter |
-| `npm test` | Rules and acceptance tests on a real server (about 20 seconds) |
+| `npm test` | Rules and acceptance tests on a real server (about 40 seconds). With `POS_TEST_STORE=database` in front, every store is kept in a database. |
 | `npm run test:e2e` | Browser checks (about 90 seconds). Needs Chromium with Playwright. |
 | `npm run bench` | Load test with 110,000 items and 50,000 past sales (about 2 minutes) |
 | `npm run seed:demo -- --dir <folder>` | Demo store. Add `--big` for 10,000 variants of one product. |
@@ -69,7 +69,7 @@ On a machine without the development packages, use `node dist/api/cli.mjs backup
 | [Cashier guide](docs/CASHIER-GUIDE.md) | Two pages for the till |
 | [Admin guide](docs/ADMIN-GUIDE.md) | Products, imports, stock, staff, reports |
 | [Operations](docs/OPERATIONS.md) | Backup, restore, updates, outages, monitoring |
-| [Vercel](docs/VERCEL.md) | A trial on Vercel, and why the shop does not belong there |
+| [Vercel](docs/VERCEL.md) | Running on Vercel with a Turso database |
 | [Launch checklist](docs/LAUNCH-CHECKLIST.md) | What to confirm before real sales |
 
 | For developers | |
@@ -90,7 +90,7 @@ apps/web              React app: till, back office, sign-in
 apps/api              Server, routes, backups, command line
 packages/contracts    Record schemas, money, permissions, API types
 packages/domain       Business rules: pricing, stock, selling, imports, reports
-packages/storage-json Commit files, checkpoints, recovery, lock, backups
+packages/storage-json Files or database: commits, checkpoints, recovery, backups
 tests                 Rules, acceptance, browser checks, load test
 deploy                HTTPS proxy and systemd files
 ```

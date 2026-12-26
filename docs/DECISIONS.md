@@ -24,8 +24,10 @@ In the acceptance list, A12 does not apply, nor do the mixed-payment and credit 
 | Fiscal numbers | None. Registration details print exactly as typed. | No connection to a tax authority exists, so none is claimed |
 | Two roles | Cashier and admin | One shop. The permission list behind them is finer, so roles can be added. |
 | Offline | The till keeps the cart and waits. It does not sell while the server cannot be reached. | Two tills selling offline could sell the same unit. Run the server in the shop to be safe from internet outages. |
-| Approvals and sign-in limits | Kept in memory | They are short. A restart clears them, which only means asking again. |
-| Hosts that delete files, such as Vercel | The server refuses to open a store there unless the owner allows a trial. Every screen of a trial carries a warning. | An empty store would look normal and lose every sale at the next stop |
+| Approvals and sign-in limits | Kept in memory on your own server. With a database they are kept there until they expire. | They are short. A restart clears them, which only means asking again. With a database, the next request may reach another copy of the server. |
+| Hosts that delete files, such as Vercel | The server opens a store there only in a database, or as a trial that the owner allows. Every screen of a trial carries a warning. | An empty store would look normal and lose every sale at the next stop |
+| News on open pages | Your own server sends it at once. With a database, pages ask every ten seconds. | Vercel bills for as long as a connection is open, and pauses a free site that uses too much |
+| A sale without an answer | The till first settles the request on the server, then offers to send the sale again | On a slow connection the first request could still arrive after the second |
 | Received units that were rejected | Recorded on the delivery, never in stock | Only goods you accept have value |
 | Bundles | Selling a bundle takes its parts out of stock | Stock lives in one place only |
 | Deleting a customer | Personal details are removed, receipts stay | Sales history must add up |
@@ -36,6 +38,9 @@ In the acceptance list, A12 does not apply, nor do the mixed-payment and credit 
 - **An operating-system lock** stops a second server from opening the same folder.
 - **One queue for writes.** Imports and other large jobs do their work beside the queue and join it only to check and commit. They step aside while a sale is being saved.
 - **If anything is missing or damaged, the store stays closed** and names the file. It never starts empty.
-- **Limits of this design**: one server at a time, all current records in memory, no automatic failover. Storage sits behind its own package (`packages/storage-json`), so a database could replace it later without touching the business rules.
+- **Files or a database.** Storage sits behind its own package (`packages/storage-json`). With `TURSO_DATABASE_URL` set, the same numbered, checksummed entries go into a Turso (libSQL) table. The business rules do not know the difference.
+- **Several servers on one database.** Before each request a server reads what others have recorded. Each new entry takes the next number, and the database gives a number out once. A server that comes second reads the new entry and decides again, so two tills cannot sell the same unit.
+- **An unclear answer is never guessed.** If the database does not confirm a save, the till says so and asks again under the same key.
+- **Limits of this design**: all current records are in memory. On your own disk there is one server at a time, with no automatic failover.
 - **What it cannot protect against**: someone with administrator rights on the server can replace the files and the checksums. Keep encrypted copies out of their reach if that matters to you.
 - **Receipt PDFs** use a built-in Western font plus Noto Naskh for Urdu and Arabic. Letters of other scripts print as "?" in the PDF. Printing from the browser uses the fonts of the computer and shows them all.

@@ -23,7 +23,7 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
   const q = t.quote.data; const x = t.cart.exchange; const guard = useScanGuard(useCallback(() => toast('Scan ignored while the payment screen is open.', 'warn'), []));
   // Always settle on a total worked out just now.
   const { refetch } = t.quote; useEffect(() => { void refetch(); }, [refetch]);
-  if (lost) return <LostReply p={lost} onRecorded={(r) => { t.clear(); t.finish(done(r)); onClose(); }} onBack={() => setLost(null)} />;
+  if (lost) return <LostReply p={lost} onRecorded={(r) => { t.clear(); t.finish(done(r)); onClose(); }} onBack={() => { key.current = newKey(); setLost(null); }} />;
   if (!q || !t.current) return <Dialog title="Payment" onClose={onClose}>{t.quote.error ? <ErrorNote error={t.quote.error} /> : <Spinner label="Working out the total" />}</Dialog>;
 
   const have = approvals.fp === q.fingerprint ? approvals : { fp: q.fingerprint, ids: [], actions: [] }; const needs = q.needs.filter((n) => !have.actions.includes(n.action));
@@ -37,7 +37,7 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
     setPending(p);
     try { const r = await api.post<SaleReply>(p.path, p.body, { key: p.key }); setPending(null); t.clear(); t.finish(done(r)); onClose(); }
     catch (e) {
-      if (isNetwork(e) || (e instanceof ApiError && e.status >= 500 && e.code === 'SERVER')) { setLost(p); return; }
+      if (unanswered(e)) { setLost(p); return; }
       setPending(null); key.current = newKey();
       if (e instanceof ApiError && e.code === 'QUOTE_CHANGED') { const next = (e.details as { quote: ServerQuote }).quote; setChanged(differences(q, next)); await t.quote.refetch(); return; }
       if (e instanceof ApiError && e.code === 'INSUFFICIENT_STOCK') await t.quote.refetch();
@@ -71,15 +71,27 @@ function differences(a: ServerQuote, b: ServerQuote): string[] {
   for (const l of b.lines) { const o = old.get(l.lineId); if (!o) continue; if (o.unitPriceMinor !== l.unitPriceMinor) out.push(`${l.sku}: price was ${money(o.unitPriceMinor)}, now ${money(l.unitPriceMinor)}`); if (o.discountMinor !== l.discountMinor) out.push(`${l.sku}: discount was ${money(o.discountMinor)}, now ${money(l.discountMinor)}`); if (o.taxBps !== l.taxBps) out.push(`${l.sku}: tax was ${percent(o.taxBps)}, now ${percent(l.taxBps)}`); }
   if (a.totals.totalMinor !== b.totals.totalMinor) out.push(`Total was ${cash(a.totals.totalMinor)}, now ${cash(b.totals.totalMinor)}`); return out;
 }
+/** The server may have recorded it all the same: no answer, a broken one, or storage that did not say in time. */
+const unanswered = (e: unknown) => isNetwork(e) || (e instanceof ApiError && e.status >= 500 && ['SERVER', 'UNCERTAIN', 'WRITER_HALTED'].includes(e.code));
 /** The answer to a submitted sale never arrived. Ask by its key before anything is sent again. */
-export function LostReply({ p, onRecorded, onBack }: { p: Pending; onRecorded: (r: SaleReply) => void; onBack: () => void }) {
-  const [state, setState] = useState<'asking' | 'offline' | 'absent'>('asking'); const [n, again] = useState(0); const act = useAction(); const recorded = useRef(onRecorded); recorded.current = onRecorded;
+export function LostReply({ p: first, onRecorded, onBack }: { p: Pending; onRecorded: (r: SaleReply) => void; onBack: () => void }) {
+  const [p, setP] = useState(first); const [state, setState] = useState<'asking' | 'offline' | 'absent'>('asking'); const [n, again] = useState(0); const act = useAction(); const recorded = useRef(onRecorded); recorded.current = onRecorded;
   useEffect(() => {
-    if (state === 'absent') return; let on = true; let timer = 0;
-    api.get<{ status: string; receipt: ReceiptView | null }>(`/operations/${p.key}?op=${p.op}`).then((r) => { if (!on) return; if (r.status === 'COMMITTED' && r.receipt) { setPending(null); recorded.current({ receipt: r.receipt }); } else if (r.status === 'PENDING') timer = window.setTimeout(() => again((x) => x + 1), 800); else setState('absent'); }, () => { if (!on) return; setState('offline'); timer = window.setTimeout(() => again((x) => x + 1), 2000); });
+    if (state === 'absent') return; let on = true; let timer = 0; const later = (ms: number) => { timer = window.setTimeout(() => again((x) => x + 1), ms); }; type Answer = { status: string; receipt: ReceiptView | null };
+    void (async () => {
+      try {
+        let r = await api.get<Answer>(`/operations/${p.key}?op=${p.op}`); if (!on) return; if (r.status === 'PENDING') return later(800);
+        // The first request could still be on its way. Rule that out before offering to send it again.
+        if (r.status === 'NOT_RECORDED') { r = await api.post<Answer>(`/operations/${p.key}/close`, { op: p.op }); if (!on) return; }
+        if (r.status === 'COMMITTED' && r.receipt) { setPending(null); recorded.current({ receipt: r.receipt }); } else setState('absent');
+      } catch { if (on) { setState('offline'); later(2000); } }
+    })();
     return () => { on = false; clearTimeout(timer); };
   }, [p, n, state]);
-  const resend = () => act.run(async () => { try { const r = await api.post<SaleReply>(p.path, p.body, { key: p.key }); setPending(null); recorded.current(r); } catch (e) { if (isNetwork(e)) { setState('offline'); again((x) => x + 1); return; } setPending(null); throw e; } });
+  const resend = () => act.run(async () => {
+    const next = { ...p, key: newKey() }; setPending(next);
+    try { const r = await api.post<SaleReply>(next.path, next.body, { key: next.key }); setPending(null); recorded.current(r); } catch (e) { if (unanswered(e)) { setP(next); setState('offline'); return; } setPending(null); throw e; }
+  });
   return (
     <Dialog title="Checking the last sale" onClose={() => { if (state === 'absent') { setPending(null); onBack(); } }}>
       {state === 'absent'

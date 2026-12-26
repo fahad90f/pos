@@ -13,14 +13,15 @@ Everything the software can check by itself has been checked; see the [test repo
 | ☐ | **Scanner**: scan 20 different items, some of them quickly one after another. Each adds the right item once. | Owner, scanner |
 | ☐ | **Labels**: print a page on the real label stock and scan every label | Owner, label printer |
 | ☐ | **Products**: item count, units and stock value after the import match your own list. Ten items checked by hand on the shelf. | Owner |
-| ☐ | **Backup**: "Test restore" in the app says the backup can be restored | Owner |
-| ☐ | **Second copy**: a backup file is on another disk, and the key file is kept in a different place from the backups | Owner |
-| ☐ | **Restore drill**: one full restore on this machine with the steps in [OPERATIONS.md](OPERATIONS.md#restore) | Owner |
+| ☐ | **Backup**: "Test restore" in the app says the backup can be restored. On Vercel: one backup is downloaded, and someone is named who does it every week. | Owner |
+| ☐ | **Second copy**: a backup file is on another disk, and the key file or backup password is kept in a different place from the backups | Owner |
+| ☐ | **Restore drill**: one full restore on this machine with the steps in [OPERATIONS.md](OPERATIONS.md#restore), or on Vercel into a second, empty [database](VERCEL.md#backups) | Owner |
 | ☐ | **HTTPS**: every till opens the site without a certificate warning | Owner |
 | ☐ | **Accounts**: one per person, no shared passwords, two-step sign-in on for admins, a second admin or the rescue steps known | Owner |
 | ☐ | **Permissions**: signed in as a cashier, the back office does not open and no cost is visible | Owner |
 | ☐ | **Practice day**: ten sales, one return, one exchange, one paid out, close the shift. The counted cash matches. Then **Reports, Ledger reconciliation** says "Matches" on every line. | Owner, cashier |
-| ☐ | Practice sales are removed: start again with a fresh store for real sales, and import the products once more | Owner |
+| ☐ | Practice sales are removed: start again with a fresh store (on Vercel, a new empty database) for real sales, and import the products once more | Owner |
+| ☐ | **On Vercel only**: the till is fast enough from the shop, and **Usage** at Vercel and Turso after a practice day is well within your plans | Owner |
 
 ## Should
 

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Database } from './database.ts';
 
 /** Starts the real server as a separate process on a private data folder, and talks to it over HTTP. */
 export const ROOT = path.resolve(import.meta.dirname, '../..'); export const PASSWORD = 'Correct-horse-42';
@@ -31,12 +32,14 @@ export class Client {
   async sell(cart: unknown, shiftId: string, o: object = {}, key: string = randomUUID()) { const q = await this.ok(this.quote(cart)); return this.post('/sales', this.saleBody(q, shiftId, o), key); }
 }
 export class Server {
-  dir: string; port = 0; proc: ChildProcess | null = null; log: any[] = []; code = ''; exit: number | null = null; env: Record<string, string>; keyFile: string;
+  dir: string; port = 0; proc: ChildProcess | null = null; log: any[] = []; code = ''; exit: number | null = null; env: Record<string, string>; keyFile: string; /** Set when this store is kept in a database. */ database: Database | null = null; private ownDatabase = false;
   constructor(dir = tempDir(), env: Record<string, string> = {}) { this.dir = dir; this.env = env; this.keyFile = `${dir}.key`; }
   get base() { return `http://127.0.0.1:${this.port}`; }
   client() { return new Client(this.base); }
   async start(extra: Record<string, string> = {}): Promise<this> {
-    this.exit = null; this.log = []; this.code = ''; const p = spawn(process.execPath, ['--enable-source-maps', ...(process.env.POS_NODE_FLAGS ? process.env.POS_NODE_FLAGS.split(' ') : []), path.join(ROOT, 'dist/api/server.mjs')], { cwd: ROOT, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, POS_DATA_DIR: this.dir, POS_PORT: '0', POS_ALLOW_HTTP: '1', POS_TEST_MODE: '1', POS_BACKUP_KEY_FILE: this.keyFile, POS_LOG_LEVEL: 'info', ...this.env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] }); this.proc = p; let buf = '';
+    // POS_TEST_STORE=database runs the same tests against a store in a database.
+    if (process.env.POS_TEST_STORE === 'database' && !this.database && !['POS_TEMPORARY_DISK', 'VERCEL', 'TURSO_DATABASE_URL'].some((k) => this.env[k])) { this.database = await new Database().start(); this.ownDatabase = true; }
+    this.exit = null; this.log = []; this.code = ''; const p = spawn(process.execPath, ['--enable-source-maps', ...(process.env.POS_NODE_FLAGS ? process.env.POS_NODE_FLAGS.split(' ') : []), path.join(ROOT, 'dist/api/server.mjs')], { cwd: ROOT, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, POS_DATA_DIR: this.dir, POS_PORT: '0', POS_ALLOW_HTTP: '1', POS_TEST_MODE: '1', POS_BACKUP_KEY_FILE: this.keyFile, POS_LOG_LEVEL: 'info', ...this.database?.env, ...this.env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] }); this.proc = p; let buf = '';
     await new Promise<void>((ok, no) => {
       const t = setTimeout(() => no(new Error(`Server did not start: ${JSON.stringify(this.log.slice(-5))}`)), 60_000); let up = false; const finish = () => { clearTimeout(t); ok(); };
       p.stdout!.on('data', (d: Buffer) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); const m = /^\s+([A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4})\s*$/.exec(line); if (m) { this.code = m[1]!; finish(); continue; } if (!line.startsWith('{')) continue; const j = JSON.parse(line); if (j.msg !== 'request') this.log.push(j); if (this.log.length > 500) this.log.shift(); if (j.msg === 'Listening') { this.port = j.port; up = true; setTimeout(finish, 150); } } });
@@ -49,6 +52,8 @@ export class Server {
   async setup(tax: object = { mode: 'NONE' }) { const c = this.client(); await c.ok(c.post('/setup', { code: this.code, name: 'Olive Owner', username: 'owner', password: PASSWORD, storeName: 'Field & Co', address: '12 Test Lane, Karachi', phone: '021 000 0000', tax })); return c; }
   async admin() { const c = this.client(); await c.login('owner'); if (!c.me.register) await c.ok(c.post('/auth/register', { registerId: 'reg_01', takeOver: true })); return c; }
   async addCashier(admin: Client, username = 'cash1', registerIds = ['reg_01'], locationIds = ['MAIN']) { return admin.ok(admin.post('/users', { username, name: `Cashier ${username}`, role: 'CASHIER', registerIds, locationIds, password: PASSWORD })); }
-  async destroy() { await this.stop('SIGKILL'); fs.rmSync(this.dir, { recursive: true, force: true }); fs.rmSync(this.keyFile, { force: true }); }
+  async destroy() { await this.stop('SIGKILL'); if (this.ownDatabase) await this.database!.stop(); fs.rmSync(this.dir, { recursive: true, force: true }); fs.rmSync(this.keyFile, { force: true }); }
 }
 export const uid = () => randomUUID();
+/** The run in which every ordinary store is kept in a database. Checks of files and folders do not apply there; tests/acceptance/database.test.ts has their counterparts. */
+export const IN_DATABASE = process.env.POS_TEST_STORE === 'database';

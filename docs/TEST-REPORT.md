@@ -4,12 +4,14 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **91 of 91 passed** in 11 files |
+| Server and rules, `npm test` | **117 of 117 passed** in 12 files |
 | Browser, `npm run test:e2e` | **88 of 88 passed** |
+| The same with every store in a database | 78 of 78 and 88 of 88 passed. 13 tests that damage files on a disk do not apply. |
+| A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
 | Docker installation, restart, restore, move to a second machine | Done once by hand, worked |
-| Vercel, both services with `vercel dev --local` | Done once by hand, worked. Never deployed. See [VERCEL.md](VERCEL.md) |
+| Vercel | Both services worked with `vercel dev --local`, before the database was added. The container was tried again with a database. **Never deployed.** See [VERCEL.md](VERCEL.md) |
 
 **Not ready for real money yet.** The software checks pass, but nobody has tried a real printer, a real scanner or your tax setting. Those are in the [launch checklist](LAUNCH-CHECKLIST.md).
 
@@ -18,7 +20,7 @@
 | | |
 | --- | --- |
 | **Real** | The built server as its own process, real HTTP requests, files on a real disk, forced kills (`SIGKILL`), a disk that was really full, a real browser (Chromium), Docker with HTTPS |
-| **Simulated** | The scanner: characters typed as fast as a scanner sends them. The printer: pages measured as PDF, nothing printed on paper. Tablet and phone: browser windows of that size with touch. |
+| **Simulated** | Turso, in the automatic tests: a stand-in that answers the same requests with SQLite and can lose or delay them. The scanner: characters typed as fast as a scanner sends them. The printer: pages measured as PDF, nothing printed on paper. Tablet and phone: browser windows of that size with touch. |
 | **Not run** | See [Not tested](#not-tested) |
 
 Every test group uses its own empty store. Balances, receipts and the drawer are read back from the server, and most groups read them again after a restart.
@@ -144,6 +146,27 @@ The list of 10,000 items shows its first rows after 0.15 s and keeps only 21 row
 
 Run `npm run bench` on your own server to get its figures. It uses its own folder and never touches the store.
 
+## Turso trial
+
+Run once from this test machine against a real, empty Turso database in US East, in temporary tables that were removed afterwards. Each request to the database took about 0.05 s.
+
+| | Measured |
+| --- | --- |
+| One sale | 0.11 to 0.15 s |
+| Start with an empty store, with 10,000 items | 1.0 s, 1.5 s |
+| Import of 10,000 items, checked and saved | 3.3 s |
+| Backup of 10,000 items, tested and downloaded | 2.3 s |
+| Restore of that backup into new tables, read back and compared | 4.2 s |
+| A page asking for changes | 0.06 s |
+
+Two servers sold the last unit at the same moment: one sale, one clear conflict. The same sale sent to both under one key gave one receipt. After a sudden stop every sale was there and all balances agreed.
+
+Add the way from your shop to the server and back to each figure. From Asia to US East, expect roughly another quarter of a second per step. That is an estimate; it was not measured.
+
+**The container for Vercel**, built from `Dockerfile.vercel` and run with the stand-in: it answers half a second after it starts, refuses to work without a database or as a preview site, and a new container finds the store and the open sign-in of the one before it.
+
+What the automatic tests cover for the database (`database`, 26 tests): answers that are lost, late or refused while a sale is saved, two servers changing the same thing, altered or missing rows, a database that was emptied or taken back to an earlier moment, backup and restore, and sign-in limits shared between servers.
+
 ## Docker trial
 
 Built and run with the files in this repository, except that the test image also trusted the certificate of the test network. These worked:
@@ -164,6 +187,7 @@ Built and run with the files in this repository, except that the test image also
 | --- | --- |
 | Receipt and label printers, paper cut, cash drawer, real scanner | Owner, with the devices |
 | Whether receipts and tax settings meet your local rules | Accountant |
+| A real deployment on Vercel, its start time and its monthly cost | Whoever deploys, before opening |
 | A public certificate from Let's Encrypt | Whoever sets up the public name |
 | The systemd service in `deploy/`: checked for errors, never installed | Whoever installs without Docker |
 | Safari and Firefox, a real tablet or phone | Owner |
@@ -173,7 +197,7 @@ Built and run with the files in this repository, except that the test image also
 
 ## Known limits
 
-- One server at a time, no automatic failover.
+- With files, one server at a time and no automatic failover.
 - No sales while the server cannot be reached.
 - No payment processing and no reporting to a tax authority.
 - PDF receipts show "?" for letters other than Western, Urdu and Arabic. Printing from the browser shows all of them.

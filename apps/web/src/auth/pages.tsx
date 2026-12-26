@@ -17,7 +17,9 @@ export const TrialNotice = ({ className }: { className?: string }) => <Notice to
 export function Incident({ error, retry }: { error: ApiError; retry: () => void }) {
   const d = error.details as { file?: string; fix?: string; message?: string } | undefined;
   if (error.code === 'TEMPORARY_DISK') return <Sheet title="This host cannot keep your sales" sub="The store was not opened, so nothing can be lost." wide><Notice tone="warn" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p></Notice><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
-  if (error.code === 'RECOVERY_INCIDENT') return <Sheet title="The store is closed for safety" sub="Saved data did not pass its checks, so nothing can be sold or changed until it is repaired." wide><Notice tone="bad" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p>{d?.file && <p className="code mt-1 break-all">{d.file}</p>}</Notice><p className="mt-4 text-soft">The damaged files were left as they are. The restore steps are in docs/OPERATIONS.md.</p><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
+  if (error.code === 'PREVIEW_SITE') return <Sheet title="This is a preview site" sub="The shop's records are not opened here, so nothing you try can reach them." wide><Notice tone="warn" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p></Notice><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
+  if (error.code === 'DATABASE') return <Sheet title="The database cannot be reached" sub="Sales wait until it answers. Nothing is lost." wide><Notice tone="bad" title={d?.message ?? error.message}>{d?.fix && <p className="mt-1">{d.fix}</p>}</Notice><Button className="mt-4" look="main" onClick={retry}>Try again</Button></Sheet>;
+  if (error.code === 'RECOVERY_INCIDENT') return <Sheet title="The store is closed for safety" sub="Saved data did not pass its checks, so nothing can be sold or changed until it is repaired." wide><Notice tone="bad" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p>{d?.file && <p className="code mt-1 break-all">{d.file}</p>}</Notice><p className="mt-4 text-soft">The damaged data was left as it is. The restore steps are in docs/OPERATIONS.md.</p><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
   return <Sheet title="Cannot reach the store server" sub={error.message}><p>Check that this device is on the shop network and that the server is running.</p><Button className="mt-4" look="main" onClick={retry}>Try again</Button></Sheet>;
 }
 export function Landing() {
@@ -53,10 +55,10 @@ const SetupSchema = z.object({ code: z.string().trim().min(6, 'Enter the install
   if (['EXCLUSIVE', 'INCLUSIVE'].includes(v.taxMode)) { if (!v.taxName.trim()) c.addIssue({ code: 'custom', path: ['taxName'], message: 'Name the tax as it should print.' }); if (!v.taxRate) c.addIssue({ code: 'custom', path: ['taxRate'], message: 'Enter the rate.' }); }
 });
 export function Setup() {
-  const s = useGet<{ needsSetup: boolean; temporary: boolean }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone');
+  const s = useGet<{ needsSetup: boolean; temporary: boolean; store: 'files' | 'database' }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone');
   if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (!s.data) return <Spinner />; if (!s.data.needsSetup) return <Navigate to="/admin/login" replace />;
   return (
-    <Sheet wide title="Set up your store" sub="Create the first admin account. The installation code was printed when the server started.">
+    <Sheet wide title="Set up your store" sub={`Create the first admin account. ${s.data.store === 'database' ? 'The installation code is in the log of the server: on Vercel, open the project and choose Logs. If POS_SETUP_CODE is set, use that instead.' : 'The installation code was printed when the server started.'}`}>
       {s.data.temporary && <TrialNotice className="mb-5" />}
       <Form schema={SetupSchema} defaults={{ code: '', storeName: '', address: '', phone: '', name: '', username: '', password: '', again: '', timeZone: 'Asia/Karachi', currency: 'PKR', taxMode: '', taxName: '', taxRate: null }} submit="Create store"
         onSubmit={async (v) => { const { again: _a, taxMode, taxName, taxRate, ...rest } = v; setMe(await api.post<Me>('/setup', { ...rest, tax: taxMode === 'NONE' || taxMode === 'LATER' ? { mode: taxMode } : { mode: taxMode, name: taxName, rateBps: taxRate } })); await nav('/admin', { replace: true }); }}>

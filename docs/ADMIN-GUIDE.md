@@ -71,5 +71,5 @@ The exact meaning of each figure is in the [data dictionary](DATA-DICTIONARY.md#
 ## Every week
 
 1. Look at the dashboard for a backup warning, low stock and open shifts from earlier days.
-2. In **Backups**, run **Test restore** on the newest file.
+2. In **Backups**, run **Test restore** on the newest file. If the shop runs on Vercel, press **Make and download** instead and keep the file and its password in different places.
 3. Look through **Audit** for approvals, price changes and drawer entries you do not recognise.

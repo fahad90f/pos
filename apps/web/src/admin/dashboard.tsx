@@ -31,7 +31,7 @@ export function Dashboard() {
             <Stat label="Sold out" value={count(d.out)} note="Active items with nothing to sell" to={`/admin/products?view=items&stock=out${at}`} />
             <Stat label="Open shifts" value={count(d.openShifts.length)} note={d.openShifts[0] ? d.openShifts.map((s) => s.register).join(', ') : 'No register is open'} to="/admin/registers?status=OPEN" />
             <Stat label="Stock at cost" value={cash(d.stockValue)} note="Sellable units" to={`/admin/reports/stock-value${loc ? `?locationId=${loc}` : ''}`} />
-            <Stat label="Last backup" value={d.backup.at ? timeOnly(d.backup.at) : 'None'} note={d.backup.at ? dateTime(d.backup.at) : 'Set one up in Backups'} to="/admin/backups" tone={d.backup.ok && d.backup.at ? undefined : 'warn'} />
+            <Stat label="Last backup" value={d.backup.at ? timeOnly(d.backup.at) : 'None'} note={d.backup.at ? dateTime(d.backup.at) : 'Make one in Backups'} to="/admin/backups" tone={d.backup.ok && d.backup.at ? undefined : 'warn'} />
           </div>
           {(d.drafts > 0 || d.expiring > 0) && <Notice tone="info">{d.drafts > 0 && <Link className="linkish mr-4" to="/admin/products?status=draft">{plural(d.drafts, 'draft product')} not on sale yet</Link>}{d.expiring > 0 && <Link className="linkish" to="/admin/reports/expiry">{plural(d.expiring, 'lot')} expired or expiring soon</Link>}</Notice>}
           <Columns title="Net sales, last 14 days" axis={(v) => compact(v / 10 ** decimals())} bars={d.series.map((x) => ({ key: x.day, label: short(x.day), value: x.net, text: cash(x.net), extra: plural(x.tickets, 'receipt') }))} onPick={(b) => void nav(`/admin/sales?from=${b.key}&to=${b.key}${at}`)} />

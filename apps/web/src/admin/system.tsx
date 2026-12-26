@@ -1,9 +1,11 @@
 import type { Page as PageOf, Rec } from '@pos/contracts';
 import { useState } from 'react';
+import { z } from 'zod';
 import { api, qs } from '../lib/api.ts';
 import { bytes, count, dateTime, plural } from '../lib/format.ts';
 import { useAction, useGet } from '../lib/query.ts';
 import { Badge, Button, Dialog, ErrorNote, Loaded, Notice, toast } from '../ui/kit.tsx';
+import { Form, Text } from '../ui/fields.tsx';
 import { Pager, Table } from '../ui/table.tsx';
 import { DateRange, Page, SearchBox, Select, Stat, download, named, useFilters, useLookups } from './common.tsx';
 
@@ -27,18 +29,35 @@ export function AuditPage() {
 
 /* ---------- Backups and server health ---------- */
 interface Backup { name: string; bytes: number; at: string; sequence: number }
-interface Backups { backups: Backup[]; last: { at: string | null; ok: boolean; message: string }; settings: { intervalHours: number; keep: number }; keyFile: string; copyDir: string | null }
+interface Backups { kind: 'files' | 'database'; backups: Backup[]; last: { at: string | null; ok: boolean; message: string }; settings: { intervalHours: number; keep: number }; keyFile: string; copyDir: string | null }
 interface Ms { p50: number; p95: number; p99: number; max: number }
-interface Health { sequence: number; recovery: Record<string, unknown>; uptimeSeconds: number; node: string; memoryMb: { rss: number; heap: number; peakRss: number }; freeMb: number; lowDisk: boolean; dataDir: string; counts: Record<string, number>; writer: { commits: number; queueMs: Ms; commitMs: Ms } }
+interface Health { sequence: number; recovery: Record<string, unknown>; uptimeSeconds: number; node: string; memoryMb: { rss: number; heap: number; peakRss: number }; freeMb: number | null; lowDisk: boolean; counts: Record<string, number>; writer: { commits: number; queueMs: Ms; commitMs: Ms } }
+const LockSchema = z.object({ password: z.string().min(12, 'Use at least 12 characters.').max(200), again: z.string() }).refine((v) => v.password === v.again, { path: ['again'], message: 'The passwords do not match.' });
+/** A store in a database has no folder of its own: each backup is made on request, locked with a password and saved on the admin's computer. */
+function DownloadBackup({ last, onDone }: { last: Backups['last']; onDone: () => Promise<unknown> }) {
+  const [round, setRound] = useState(0);
+  return (
+    <div className="space-y-4">
+      {!last.ok && <Notice tone="bad" title="Backups need attention">{last.message}</Notice>}
+      {!last.at && <Notice tone="warn">No backup of this store has been downloaded yet.</Notice>}
+      <section className="panel max-w-2xl space-y-3 p-5"><h2>Download a backup</h2><p>All records, images and history in one encrypted file. It is tested by restoring it before it is sent to you.{last.at ? ` The last one was downloaded on ${dateTime(last.at)}.` : ''}</p>
+        <Form key={round} schema={LockSchema} defaults={{ password: '', again: '' }} submit="Make and download" onSubmit={async (v) => { await api.download('/backups/download', { password: v.password }); toast('Backup downloaded. Keep the file and its password in different places.'); setRound((n) => n + 1); await onDone(); }}>
+          <div className="grid gap-4 sm:grid-cols-2"><Text name="password" label="Password for this file" type="password" autoComplete="new-password" hint="At least 12 characters. Do not use your sign-in password." /><Text name="again" label="Password again" type="password" autoComplete="new-password" /></div>
+        </Form>
+        <p className="text-soft">Write the password down somewhere safe. It is not stored anywhere, and without it nobody can open the file. Download a new backup at least once a week. The steps to restore are in docs/OPERATIONS.md.</p>
+      </section>
+    </div>
+  );
+}
 interface Drill { sequence: number; problems: string[]; ms: number; counts?: Record<string, number> }
 export function BackupsPage() {
   const q = useGet<Backups>('/backups', ['audit']); const h = useGet<Health>('/system'); const act = useAction(); const [busy, setBusy] = useState(''); const [drill, setDrill] = useState<{ name: string; r: Drill } | null>(null); const [check, setCheck] = useState<{ ok: boolean; problems: unknown[]; movements: number } | null>(null);
   const run = (what: string, fn: () => Promise<void>) => { setBusy(what); void act.run(fn).finally(() => setBusy('')); };
   const up = (s: number) => (s < 3600 ? plural(Math.max(1, Math.round(s / 60)), 'minute') : s < 172_800 ? plural(Math.round(s / 3600), 'hour') : plural(Math.round(s / 86_400), 'day'));
   return (
-    <Page title="Backups" sub="Each backup is one encrypted file with all records, images and history." actions={<Button look="main" busy={busy === 'make'} onClick={() => run('make', async () => { const r = await api.post<Backup & { copied: boolean; problem: string | null }>('/backups'); toast(`Backup made (${bytes(r.bytes)})${r.copied ? ' and copied to the second folder' : r.problem ? ', but not copied to the second folder' : ''}.`); await q.refetch(); })}>Back up now</Button>}>
+    <Page title="Backups" sub="Each backup is one encrypted file with all records, images and history." actions={q.data?.kind === 'files' && <Button look="main" busy={busy === 'make'} onClick={() => run('make', async () => { const r = await api.post<Backup & { copied: boolean; problem: string | null }>('/backups'); toast(`Backup made (${bytes(r.bytes)})${r.copied ? ' and copied to the second folder' : r.problem ? ', but not copied to the second folder' : ''}.`); await q.refetch(); })}>Back up now</Button>}>
       <ErrorNote error={act.error} />
-      <Loaded q={q}>{(d) => <div className="space-y-4">
+      <Loaded q={q}>{(d) => d.kind === 'database' ? <DownloadBackup last={d.last} onDone={() => q.refetch()} /> : <div className="space-y-4">
         {!d.last.ok && <Notice tone="bad" title="Backups need attention">{d.last.message}</Notice>}
         {!d.copyDir && <Notice tone="warn" title="Backups are kept only on this server">If its disk fails, the backups fail with it. Set a second folder on another disk with POS_BACKUP_COPY_DIR, or download a copy regularly.</Notice>}
         <Notice>The key that opens these files is in <span className="code break-all">{d.keyFile}</span> on the server. Keep a copy of it somewhere else: without it no backup can be restored.</Notice>
@@ -46,7 +65,7 @@ export function BackupsPage() {
       </div>}</Loaded>
       <Loaded q={h}>{(s) => <section className="space-y-3"><h2>Server</h2>
         {s.lowDisk && <Notice tone="bad" title="Almost no disk space left">Sales stop when the disk is full. Free some space on the server now.</Notice>}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Stat label="Free disk space" value={bytes(s.freeMb * 1024 ** 2)} tone={s.lowDisk ? 'bad' : undefined} /><Stat label="Memory in use" value={`${count(s.memoryMb.rss)} MB`} note={`Peak ${count(s.memoryMb.peakRss)} MB`} /><Stat label="Running for" value={up(s.uptimeSeconds)} note={`Node ${s.node.replace('v', '')}`} /><Stat label="Time to save, 95th percentile" value={`${s.writer.commitMs.p95} ms`} note={`${plural(s.writer.commits, 'save')} since start; wait ${s.writer.queueMs.p95} ms`} /></div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{s.freeMb === null ? <Stat label="Records are kept in" value="Database" note={`Entry ${count(s.sequence)}`} /> : <Stat label="Free disk space" value={bytes(s.freeMb * 1024 ** 2)} tone={s.lowDisk ? 'bad' : undefined} />}<Stat label="Memory in use" value={`${count(s.memoryMb.rss)} MB`} note={`Peak ${count(s.memoryMb.peakRss)} MB`} /><Stat label="Running for" value={up(s.uptimeSeconds)} note={`Node ${s.node.replace('v', '')}`} /><Stat label="Time to save, 95th percentile" value={`${s.writer.commitMs.p95} ms`} note={`${plural(s.writer.commits, 'save')} since start; wait ${s.writer.queueMs.p95} ms`} /></div>
         <div className="panel flex flex-wrap items-center justify-between gap-3 p-4"><div><h3>Check stock records</h3><p className="text-soft">Adds up every stock movement again and compares it with the balances. {count(s.counts['movements'] ?? 0)} movements, {count(s.counts['sales'] ?? 0)} sales.</p></div><Button busy={busy === 'check'} onClick={() => run('check', async () => setCheck(await api.post('/system/check')))}>Run check</Button></div>
         {check && <Notice tone={check.ok ? 'ok' : 'bad'} title={check.ok ? 'Stock records agree' : 'Some balances do not match their movements'}>{check.ok ? `${count(check.movements)} movements were added up again.` : <pre className="code whitespace-pre-wrap">{JSON.stringify(check.problems, null, 1)}</pre>}</Notice>}
       </section>}</Loaded>

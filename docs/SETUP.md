@@ -9,7 +9,7 @@ Use one Linux machine with a local disk. 2 GB of memory is enough for about 100,
 - **A small computer in the shop** keeps the till working when the internet is down. This is the better choice for one shop.
 - **A rented server** can be reached from anywhere, but the till stops when the internet does.
 
-Do not put the data on a network share or in a synced folder such as Dropbox. Do not run the shop on Vercel or a similar service that deletes a program's files when it stops. [VERCEL.md](VERCEL.md) explains why and how to use it for a trial.
+Do not put the data on a network share or in a synced folder such as Dropbox. Services such as Vercel delete a program's files when it stops. There the records need a database, and the setup is different: see [VERCEL.md](VERCEL.md).
 
 ## 2. Install
 

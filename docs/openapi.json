@@ -470,7 +470,7 @@
        "application/json": {
         "example": {
          "user": {
-          "id": "usr_my43ar6i7s6jne58tb1d",
+          "id": "usr_my44ns8gw15hwhvwktw1",
           "username": "owner",
           "name": "Olive Owner",
           "role": "ADMIN",
@@ -576,6 +576,8 @@
           "idleLockMinutes": 15
          },
          "temporary": false,
+         "store": "files",
+         "sequence": 5,
          "pendingTax": false
         }
        }
@@ -2132,7 +2134,7 @@
         "example": {
          "items": [
           {
-           "productId": "p_my43arfp79a94jz0dh8a",
+           "productId": "p_my44nsel6vve8mc7ng5d",
            "code": "TEE-01",
            "name": "Everyday Tee",
            "category": "Apparel",
@@ -2252,8 +2254,8 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "v_my43arfpp8p1ap1gs7bk",
-         "productId": "p_my43arfp79a94jz0dh8a",
+         "id": "v_my44nseljb6r51e585k1",
+         "productId": "p_my44nsel6vve8mc7ng5d",
          "productName": "Everyday Tee",
          "sku": "TEE-BLK-M",
          "barcode": "0000001001",
@@ -2480,7 +2482,7 @@
        "application/json": {
         "example": {
          "product": {
-          "id": "p_my43arfp79a94jz0dh8a",
+          "id": "p_my44nsel6vve8mc7ng5d",
           "code": "TEE-01",
           "name": "Everyday Tee",
           "imageId": null
@@ -2488,8 +2490,8 @@
          "matches": 4,
          "variants": [
           {
-           "id": "v_my43arfpp8p1ap1gs7bk",
-           "productId": "p_my43arfp79a94jz0dh8a",
+           "id": "v_my44nseljb6r51e585k1",
+           "productId": "p_my44nsel6vve8mc7ng5d",
            "productName": "Everyday Tee",
            "sku": "TEE-BLK-M",
            "barcode": "0000001001",
@@ -2511,8 +2513,8 @@
            "bundle": false
           },
           {
-           "id": "v_my43arfq4pvv4rwa4sm3",
-           "productId": "p_my43arfp79a94jz0dh8a",
+           "id": "v_my44nsempysmrctd591t",
+           "productId": "p_my44nsel6vve8mc7ng5d",
            "productName": "Everyday Tee",
            "sku": "TEE-BLK-L",
            "barcode": "0000001002",
@@ -2536,19 +2538,19 @@
          ],
          "options": [
           {
-           "attributeId": "at_my43arfotx7vtz76nr3r",
+           "attributeId": "at_my44nsekr2tk8hafag8x",
            "key": "color",
            "label": "Color",
            "values": [
             {
-             "id": "ov_my43arfp1jgcve8wqs8m",
+             "id": "ov_my44nselydsjdy3mr117",
              "label": "Black",
              "swatch": null,
              "count": 2,
              "inStock": 2
             },
             {
-             "id": "ov_my43arfq0ghdn44fw3hh",
+             "id": "ov_my44nsemzppj5gwfzw7r",
              "label": "Navy",
              "swatch": null,
              "count": 2,
@@ -2557,19 +2559,19 @@
            ]
           },
           {
-           "attributeId": "at_my43arfo3642cseb4rdb",
+           "attributeId": "at_my44nselq1qs80fdnh59",
            "key": "size",
            "label": "Size",
            "values": [
             {
-             "id": "ov_my43arfpqtcsve4a28y0",
+             "id": "ov_my44nsel9fwexjb2yc3f",
              "label": "M",
              "swatch": null,
              "count": 2,
              "inStock": 2
             },
             {
-             "id": "ov_my43arfq4g8h92rccqc0",
+             "id": "ov_my44nsemvnrmvy36mqyb",
              "label": "L",
              "swatch": null,
              "count": 1,
@@ -4203,8 +4205,8 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "v_my43arfpp8p1ap1gs7bk",
-         "productId": "p_my43arfp79a94jz0dh8a",
+         "id": "v_my44nseljb6r51e585k1",
+         "productId": "p_my44nsel6vve8mc7ng5d",
          "productCode": "TEE-01",
          "productName": "Everyday Tee",
          "sku": "TEE-BLK-M",
@@ -12438,8 +12440,8 @@
          "lines": [
           {
            "lineId": "l1",
-           "variantId": "v_my43arfpp8p1ap1gs7bk",
-           "productId": "p_my43arfp79a94jz0dh8a",
+           "variantId": "v_my44nseljb6r51e585k1",
+           "productId": "p_my44nsel6vve8mc7ng5d",
            "sku": "TEE-BLK-M",
            "productName": "Everyday Tee",
            "optionText": "Black / M / Cotton / Regular",
@@ -12494,9 +12496,9 @@
          "taxName": "No tax",
          "shortages": [],
          "needs": [],
-         "fingerprint": "a25ec270eecc8334c3137f281c3f1795a7df6ce66dcca24c1264579a79eb5f7e",
-         "quoteId": "quote_my43arh9gdjqbdasbgg8",
-         "expiresAt": "2026-12-26T07:40:15.261Z"
+         "fingerprint": "a40a24884280fd44da5ce62ede2b364e2d0bab2d741426f4c480c924820766bb",
+         "quoteId": "quote_my44nsg3h86z345c5vee",
+         "expiresAt": "2026-12-26T08:18:22.659Z"
         }
        }
       }
@@ -12644,10 +12646,10 @@
        "application/json": {
         "example": {
          "receipt": {
-          "id": "sale_my43arhc0rb559w9zvzg",
+          "id": "sale_my44nsg6g86yjxae98b4",
           "number": "MAIN-2026-000001",
-          "lookup": "R7361CD9EDDDAA49D6A",
-          "at": "2026-12-26T07:20:15.263Z",
+          "lookup": "R15F89BAC1D28F3A270",
+          "at": "2026-12-26T07:58:22.662Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -12688,8 +12690,8 @@
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my43arhcbx2ztrx8bq6x",
-            "variantId": "v_my43arfpp8p1ap1gs7bk",
+            "id": "ln_my44nsg7m914m8vpg03r",
+            "variantId": "v_my44nseljb6r51e585k1",
             "sku": "TEE-BLK-M",
             "productName": "Everyday Tee",
             "optionText": "Black / M / Cotton / Regular",
@@ -12717,7 +12719,7 @@
          },
          "stock": [
           {
-           "variantId": "v_my43arfpp8p1ap1gs7bk",
+           "variantId": "v_my44nseljb6r51e585k1",
            "available": 11
           }
          ]
@@ -12868,9 +12870,9 @@
         "example": {
          "items": [
           {
-           "id": "sale_my43arj2x68ax3gqetya",
+           "id": "sale_my44nshumet0ms1k62ne",
            "number": "MAIN-2026-000002",
-           "at": "2026-12-26T07:20:15.326Z",
+           "at": "2026-12-26T07:58:22.722Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 676200,
@@ -12879,9 +12881,9 @@
            "registerName": "Register 1"
           },
           {
-           "id": "sale_my43arhc0rb559w9zvzg",
+           "id": "sale_my44nsg6g86yjxae98b4",
            "number": "MAIN-2026-000001",
-           "at": "2026-12-26T07:20:15.263Z",
+           "at": "2026-12-26T07:58:22.662Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 159000,
@@ -13002,13 +13004,13 @@
         "example": {
          "status": "COMMITTED",
          "result": {
-          "saleId": "sale_my43arhc0rb559w9zvzg"
+          "saleId": "sale_my44nsg6g86yjxae98b4"
          },
          "receipt": {
-          "id": "sale_my43arhc0rb559w9zvzg",
+          "id": "sale_my44nsg6g86yjxae98b4",
           "number": "MAIN-2026-000001",
-          "lookup": "R7361CD9EDDDAA49D6A",
-          "at": "2026-12-26T07:20:15.263Z",
+          "lookup": "R15F89BAC1D28F3A270",
+          "at": "2026-12-26T07:58:22.662Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -13049,8 +13051,8 @@
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my43arhcbx2ztrx8bq6x",
-            "variantId": "v_my43arfpp8p1ap1gs7bk",
+            "id": "ln_my44nsg7m914m8vpg03r",
+            "variantId": "v_my44nseljb6r51e585k1",
             "sku": "TEE-BLK-M",
             "productName": "Everyday Tee",
             "optionText": "Black / M / Cotton / Regular",
@@ -13143,6 +13145,133 @@
     }
    }
   },
+  "/api/v1/operations/{key}/close": {
+   "post": {
+    "summary": "Settle a request that got no answer: either it is recorded, or it never will be, even if it still arrives",
+    "tags": [
+     "operations"
+    ],
+    "x-permission": "sell",
+    "x-recent-password": false,
+    "parameters": [
+     {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "X-CSRF-Token",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "op": {
+          "type": "string",
+          "enum": [
+           "sale",
+           "return",
+           "exchange",
+           "import.commit",
+           "bulk.commit",
+           "generate"
+          ]
+         }
+        },
+        "required": [
+         "op"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "401": {
+      "description": "Signed out or locked",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflicts with the current state, or a reused key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Invalid fields",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many attempts",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The writer is unavailable; nothing was changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/sales/{id}/receipt": {
    "get": {
     "summary": "A receipt exactly as it was issued",
@@ -13167,10 +13296,10 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "sale_my43arj2x68ax3gqetya",
+         "id": "sale_my44nshumet0ms1k62ne",
          "number": "MAIN-2026-000002",
-         "lookup": "R26D57FDEE134D45251",
-         "at": "2026-12-26T07:20:15.326Z",
+         "lookup": "RD766DEF30A8E31537D",
+         "at": "2026-12-26T07:58:22.722Z",
          "businessDate": "2026-12-26",
          "offset": "+05:00",
          "registerName": "Register 1",
@@ -13211,8 +13340,8 @@
          "locationId": "MAIN",
          "lines": [
           {
-           "id": "ln_my43arj290zsw0e7d52n",
-           "variantId": "v_my43arfpp8p1ap1gs7bk",
+           "id": "ln_my44nshv9shcj6wtxz27",
+           "variantId": "v_my44nseljb6r51e585k1",
            "sku": "TEE-BLK-M",
            "productName": "Everyday Tee",
            "optionText": "Black / M / Cotton / Regular",
@@ -13233,8 +13362,8 @@
            "tracking": "NONE"
           },
           {
-           "id": "ln_my43arj2qbptkmvt2a42",
-           "variantId": "v_my43arfqp54qrnbz1p92",
+           "id": "ln_my44nshvb9mw921aqqtr",
+           "variantId": "v_my44nsemq1sme3j4pmd9",
            "sku": "FLASK-SAGE",
            "productName": "Trail Flask",
            "optionText": "Sage / Steel",
@@ -14281,14 +14410,14 @@
          },
          "lines": [
           {
-           "saleLineId": "ln_my43arj290zsw0e7d52n",
+           "saleLineId": "ln_my44nshv9shcj6wtxz27",
            "qty": 1,
            "totalMinor": 143100
           }
          ],
          "windowExpired": false,
          "needsApproval": false,
-         "subject": "fb51323ea50f43c98d5303465d32114ef23b9ba272532ac3472552bb52a74654"
+         "subject": "8f6810ba8cbe9e776a70ca2cc1548a74de02782f6914437f4b7d125e8e289a52"
         }
        }
       }
@@ -14468,12 +14597,12 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "ret_my43arjfa42sm9t0793e",
+         "id": "ret_my44nsi7ep1xjknc58bk",
          "number": "MAIN-RET-2026-000001",
-         "at": "2026-12-26T07:20:15.338Z",
+         "at": "2026-12-26T07:58:22.734Z",
          "offset": "+05:00",
          "saleNumber": "MAIN-2026-000002",
-         "saleId": "sale_my43arj2x68ax3gqetya",
+         "saleId": "sale_my44nshumet0ms1k62ne",
          "cashierName": "Olive Owner",
          "lines": [
           {
@@ -14693,24 +14822,24 @@
        "application/json": {
         "example": {
          "exchange": {
-          "id": "exc_my43arjqg0myafmjjebv",
-          "saleId": "sale_my43arhc0rb559w9zvzg",
-          "returnId": "ret_my43arjra7jv06zsp7ch",
-          "newSaleId": "sale_my43arjr7em36zdeb69g",
+          "id": "exc_my44nsiip1y1hbggv04q",
+          "saleId": "sale_my44nsg6g86yjxae98b4",
+          "returnId": "ret_my44nsiinmphaj5cb4mq",
+          "newSaleId": "sale_my44nsiihhkmg5kxgsyb",
           "returnTotalMinor": 159000,
           "newTotalMinor": 255000,
           "differenceMinor": 96000,
-          "at": "2026-12-26T07:20:15.350Z",
+          "at": "2026-12-26T07:58:22.746Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
-          "actorId": "usr_my43ar6i7s6jne58tb1d",
+          "actorId": "usr_my44ns8gw15hwhvwktw1",
           "actorName": "Olive Owner"
          },
          "receipt": {
-          "id": "sale_my43arjr7em36zdeb69g",
+          "id": "sale_my44nsiihhkmg5kxgsyb",
           "number": "MAIN-2026-000003",
-          "lookup": "R938FA85D82181F40B8",
-          "at": "2026-12-26T07:20:15.350Z",
+          "lookup": "R393A8FAD7958388841",
+          "at": "2026-12-26T07:58:22.746Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -14747,12 +14876,12 @@
           },
           "note": "",
           "copies": 0,
-          "exchangeId": "exc_my43arjqg0myafmjjebv",
+          "exchangeId": "exc_my44nsiip1y1hbggv04q",
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my43arjrnqd9hp1w0egv",
-            "variantId": "v_my43arfqp54qrnbz1p92",
+            "id": "ln_my44nsiidxg0f5qw53a3",
+            "variantId": "v_my44nsemq1sme3j4pmd9",
             "sku": "FLASK-SAGE",
             "productName": "Trail Flask",
             "optionText": "Sage / Steel",
@@ -14783,12 +14912,12 @@
           "returnableUntil": "2027-01-09"
          },
          "return": {
-          "id": "ret_my43arjra7jv06zsp7ch",
+          "id": "ret_my44nsiinmphaj5cb4mq",
           "number": "MAIN-RET-2026-000002",
-          "at": "2026-12-26T07:20:15.350Z",
+          "at": "2026-12-26T07:58:22.746Z",
           "offset": "+05:00",
           "saleNumber": "MAIN-2026-000001",
-          "saleId": "sale_my43arhc0rb559w9zvzg",
+          "saleId": "sale_my44nsg6g86yjxae98b4",
           "cashierName": "Olive Owner",
           "lines": [
            {
@@ -14823,7 +14952,7 @@
            "taxName": "No tax"
           },
           "copies": 0,
-          "exchangeId": "exc_my43arjqg0myafmjjebv"
+          "exchangeId": "exc_my44nsiip1y1hbggv04q"
          }
         }
        }
@@ -14972,12 +15101,12 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "shf_my43argysmpjm5tp6jrq",
+         "id": "shf_my44nsfs1qfrhaxmf3hc",
          "number": "MAIN-SHF-2026-000001",
          "status": "OPEN",
-         "operatorId": "usr_my43ar6i7s6jne58tb1d",
+         "operatorId": "usr_my44ns8gw15hwhvwktw1",
          "operatorName": "Olive Owner",
-         "openedAt": "2026-12-26T07:20:15.250Z",
+         "openedAt": "2026-12-26T07:58:22.648Z",
          "openingMinor": 500000,
          "registerId": "reg_01",
          "registerName": "Register 1"
@@ -16353,13 +16482,13 @@
          "stockValue": 3768000,
          "topItems": [
           {
-           "id": "p_my43arfq2f0pb9kkp2b7",
+           "id": "p_my44nsem526xswgw7cn7",
            "label": "Trail Flask",
            "net": 510000,
            "qty": 2
           },
           {
-           "id": "p_my43arfp79a94jz0dh8a",
+           "id": "p_my44nsel6vve8mc7ng5d",
            "label": "Everyday Tee",
            "net": 143100,
            "qty": 1
@@ -16367,20 +16496,20 @@
          ],
          "openShifts": [
           {
-           "id": "shf_my43argysmpjm5tp6jrq",
+           "id": "shf_my44nsfs1qfrhaxmf3hc",
            "number": "MAIN-SHF-2026-000001",
            "register": "Register 1",
            "operator": "Olive Owner",
-           "openedAt": "2026-12-26T07:20:15.250Z",
+           "openedAt": "2026-12-26T07:58:22.648Z",
            "status": "OPEN"
           }
          ],
          "drafts": 0,
          "recent": [
           {
-           "id": "sale_my43arjr7em36zdeb69g",
+           "id": "sale_my44nsiihhkmg5kxgsyb",
            "number": "MAIN-2026-000003",
-           "at": "2026-12-26T07:20:15.350Z",
+           "at": "2026-12-26T07:58:22.746Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 255000,
@@ -16389,9 +16518,9 @@
            "registerName": "Register 1"
           },
           {
-           "id": "sale_my43arj2x68ax3gqetya",
+           "id": "sale_my44nshumet0ms1k62ne",
            "number": "MAIN-2026-000002",
-           "at": "2026-12-26T07:20:15.326Z",
+           "at": "2026-12-26T07:58:22.722Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 676200,
@@ -20469,30 +20598,30 @@
         "example": {
          "items": [
           {
-           "id": "aud_my43arjye09xy037wvbf",
-           "at": "2026-12-26T07:20:15.358Z",
-           "actorId": "usr_my43ar6i7s6jne58tb1d",
+           "id": "aud_my44nsinvvtpsphnak9d",
+           "at": "2026-12-26T07:58:22.751Z",
+           "actorId": "usr_my44ns8gw15hwhvwktw1",
            "actorName": "Olive Owner",
            "action": "drawer.paid_out",
-           "target": "shf_my43argysmpjm5tp6jrq",
+           "target": "shf_my44nsfs1qfrhaxmf3hc",
            "targetLabel": "MAIN-SHF-2026-000001",
            "outcome": "OK",
-           "requestId": "d36b3999-190b-4254-bc4f-98db1a682173",
+           "requestId": "d3057788-db77-4b33-9fe0-63c0477d62a7",
            "details": {
             "amountMinor": 50000,
             "reason": "Tea and water"
            }
           },
           {
-           "id": "aud_my43arjrm3bk546pqje2",
-           "at": "2026-12-26T07:20:15.350Z",
-           "actorId": "usr_my43ar6i7s6jne58tb1d",
+           "id": "aud_my44nsijw2t7z2181959",
+           "at": "2026-12-26T07:58:22.746Z",
+           "actorId": "usr_my44ns8gw15hwhvwktw1",
            "actorName": "Olive Owner",
            "action": "exchange.post",
-           "target": "exc_my43arjqg0myafmjjebv",
+           "target": "exc_my44nsiip1y1hbggv04q",
            "targetLabel": "MAIN-2026-000003",
            "outcome": "OK",
-           "requestId": "edd801fd-e7e3-4bd3-aeb1-6b0114c4808c",
+           "requestId": "341e7ec7-b715-4cd5-b9b4-a442796871d7",
            "details": {
             "returned": "MAIN-RET-2026-000002",
             "differenceMinor": 96000
@@ -20673,6 +20802,119 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "401": {
+      "description": "Signed out or locked",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflicts with the current state, or a reused key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Invalid fields",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many attempts",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The writer is unavailable; nothing was changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/backups/download": {
+   "post": {
+    "summary": "Make a backup locked with a password, test it and download it. For stores kept in a database",
+    "tags": [
+     "backups"
+    ],
+    "x-permission": "backup",
+    "x-recent-password": true,
+    "parameters": [
+     {
+      "name": "X-CSRF-Token",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "password"
+        ]
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Success"
@@ -20951,13 +21193,13 @@
          "uptimeSeconds": 1,
          "node": "v22.24.0",
          "memoryMb": {
-          "rss": 140,
+          "rss": 146,
           "heap": 36,
-          "peakRss": 160
+          "peakRss": 167
          },
-         "freeMb": 54220,
+         "freeMb": 54357,
          "lowDisk": false,
-         "dataDir": "(value)",
+         "store": "files",
          "counts": {
           "settings": 1,
           "locations": 1,
@@ -20998,18 +21240,18 @@
           "idempotency": 7
          },
          "writer": {
-          "commits": 14,
+          "commits": 13,
           "queueMs": {
-           "p50": 0.02,
-           "p95": 0.06,
-           "p99": 0.06,
-           "max": 0.06
+           "p50": 0,
+           "p95": 0.05,
+           "p99": 0.05,
+           "max": 0.05
           },
           "commitMs": {
-           "p50": 4.32,
-           "p95": 36.54,
-           "p99": 36.54,
-           "max": 36.54
+           "p50": 3.22,
+           "p95": 9.67,
+           "p99": 9.67,
+           "max": 9.67
           }
          }
         }
@@ -21181,6 +21423,93 @@
     "x-permission": "settings",
     "x-recent-password": false,
     "parameters": [],
+    "responses": {
+     "200": {
+      "description": "Success"
+     },
+     "401": {
+      "description": "Signed out or locked",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "Not allowed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflicts with the current state, or a reused key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Invalid fields",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many attempts",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "The writer is unavailable; nothing was changed",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/changes": {
+   "get": {
+    "summary": "Which kinds of data changed since a sequence number; null means too long ago to tell",
+    "tags": [
+     "changes"
+    ],
+    "x-permission": "signed-in",
+    "x-recent-password": false,
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Success"

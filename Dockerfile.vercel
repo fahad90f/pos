@@ -16,7 +16,8 @@ RUN node scripts/build-api.mjs && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim
 # Vercel sends requests to port 80 and deletes the files of an instance when it stops. POS_TEMPORARY_DISK tells the
-# program so: it refuses to open a store there unless POS_ALLOW_TEMPORARY_STORE=1 is set in the project settings.
+# program so: it opens a store only in the database named by TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, which belong in
+# the project settings, or as a trial with POS_ALLOW_TEMPORARY_STORE=1.
 ENV NODE_ENV=production POS_HOST=0.0.0.0 POS_PORT=80 POS_TRUST_PROXY=1 POS_TEMPORARY_DISK=1 POS_DATA_DIR=/tmp/pos/store POS_BACKUP_KEY_FILE=/tmp/pos-key/backup.key
 WORKDIR /app
 COPY --from=build /src/package.json ./

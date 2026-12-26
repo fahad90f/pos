@@ -1,6 +1,6 @@
 # Operations
 
-Running, backing up, restoring and updating the store. The commands are for Docker Compose, run in the project folder. For a machine without Docker see [the end](#without-docker).
+Running, backing up, restoring and updating the store. The commands are for Docker Compose, run in the project folder. For a machine without Docker see [the end](#without-docker). A shop on Vercel has its own page: [VERCEL.md](VERCEL.md).
 
 ## Daily
 
@@ -66,6 +66,10 @@ Open the dashboard and the last receipts. **Sales made after the backup are not 
 
 **Going back:** set `POS_STORE` to the earlier value and run `docker compose up -d`. The old store is untouched. Delete it only when you are sure.
 
+### A backup that was downloaded with a password
+
+This is the kind that a store on Vercel makes. The steps are the same. The command asks for the password instead of using the key file. To put any backup into a new database, see [VERCEL.md](VERCEL.md#backups).
+
 ### On a new machine
 
 1. Install as in [SETUP.md](SETUP.md) up to writing `.env`, but **do not start it yet**. Put the backup file into the backup folder and `backup.key` into the project folder.
@@ -92,7 +96,15 @@ The page "The store is closed for safety" means a saved file is missing or damag
 3. If a disk or file system problem is behind it, fix that first.
 4. Restore the newest good backup as above.
 
-The page "This host cannot keep your sales" is something else: no data is damaged. The server runs on a host that deletes files, so it did not open a store. See [VERCEL.md](VERCEL.md).
+Three other pages look similar, but no data is damaged:
+
+| Page | Meaning |
+| --- | --- |
+| "This host cannot keep your sales" | The server runs on a host that deletes files and has no database. See [VERCEL.md](VERCEL.md). |
+| "The database cannot be reached" | Turso does not answer, or refuses the access token. The app tries again by itself. |
+| "This is a preview site" | You opened a test address of Vercel. Use the shop's own address. |
+
+If a store **in a database** is closed for safety, do not delete anything in Turso. Take the database back to an earlier moment there, or load the newest backup into a new, empty database. The app looks again every 30 seconds.
 
 A damaged checkpoint alone is no problem. The app falls back to an older one or to the full history, and writes a line in the log.
 

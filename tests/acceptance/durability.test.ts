@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadTestRows, csvText } from '../../apps/api/src/services/examples.ts';
 import { TEMPLATE_HEADERS } from '@pos/domain';
-import { ROOT, Server, tempDir, uid, type Client } from '../support/server.ts';
+import { IN_DATABASE, ROOT, Server, tempDir, uid, type Client } from '../support/server.ts';
 
 const FILE = 'product_code,product_name,sku,price,cost,opening_qty\nBOX,Box,BOX,100,40,10'; const commits = (dir: string) => fs.readdirSync(path.join(dir, 'commits'), { recursive: true }).map(String).filter((f) => f.endsWith('.json')).sort();
 const seeded = async (s: Server) => { await s.start(); const a = await s.setup(); await a.import('b.csv', FILE); const sh = await a.openShift(); return { a, sh }; };
@@ -21,13 +21,13 @@ describe('A19 killed at the worst moments', () => {
     it.concurrent(`a 10,000-row import killed ${point} never leaves part of a file`, async ({ expect: ex }) => {
       const s = new Server(); try {
         await s.start({ POS_FAULT: `${point}/import.commit` }); let a = await s.setup(); const file = csvText(TEMPLATE_HEADERS, loadTestRows()); const p = await a.ok(a.check('t.csv', file)); ex(p.counts).toMatchObject({ errors: 0, variantsCreated: 10_000, openingUnits: 45_000 }); const key = uid(); const body = { previewId: p.previewId, acknowledgeWarnings: true }; await ex(a.post(`/imports/${p.id}/commit`, body, key)).rejects.toThrow(); await s.start(); a = await s.admin(); const landed = point !== 'before-publish'; const n = (await a.ok(a.post('/variants/query', { filter: {} }))).total; ex(n).toBe(landed ? 10_000 : 0);
-        if (!landed) { ex(fs.readdirSync(path.join(s.dir, 'payloads'))).toEqual([]); await a.import('t.csv', file, {}, key); } else { const q = await a.ok(a.check('t.csv', file)); ex(q.prior).not.toBeNull(); } ex((await a.ok(a.post('/variants/query', { filter: {} }))).total).toBe(10_000); const w = await a.scan('BC00010000'); ex(w).toMatchObject({ sku: 'TEST-10000', available: 9, priceMinor: 282_000, optionText: 'Mustard / 5XL / Bamboo / Longline' }); ex((await a.ok(a.post('/system/check'))).ok).toBe(true);
+        if (!landed) { if (!IN_DATABASE) ex(fs.readdirSync(path.join(s.dir, 'payloads'))).toEqual([]); await a.import('t.csv', file, {}, key); } else { const q = await a.ok(a.check('t.csv', file)); ex(q.prior).not.toBeNull(); } ex((await a.ok(a.post('/variants/query', { filter: {} }))).total).toBe(10_000); const w = await a.scan('BC00010000'); ex(w).toMatchObject({ sku: 'TEST-10000', available: 9, priceMinor: 282_000, optionText: 'Mustard / 5XL / Bamboo / Longline' }); ex((await a.ok(a.post('/system/check'))).ok).toBe(true);
       } finally { await s.destroy(); }
     });
   }
 });
 
-describe('A20 storage trouble', () => {
+describe.skipIf(IN_DATABASE)('A20 storage trouble', () => {
   const s = new Server(); let a: Client; let sh: any; beforeAll(async () => { ({ a, sh } = await seeded(s)); }); afterAll(() => s.destroy());
   it('refuses a second server on the same data', async () => { const other = new Server(s.dir); await expect(other.start()).rejects.toMatchObject({ exitCode: 3 }); expect(JSON.stringify(other.log)).toMatch(/already owns/); expect((await a.get('/health/ready')).status).toBe(200); });
   it('falls back from a damaged checkpoint and replays the journal', async () => {

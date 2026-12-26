@@ -27,6 +27,17 @@ Everything lives in one private folder (`POS_DATA_DIR`).
 
 The backup key is kept outside this folder (`POS_BACKUP_KEY_FILE`).
 
+### In a database
+
+With `TURSO_DATABASE_URL` set, the same contents go into five tables, and nothing is kept in the folder except uploads being checked.
+
+| Table | Contents | Safe to delete? |
+| --- | --- | --- |
+| `pos_commits` | One row per change, with the same number, checksum and body as a commit file | **Never.** This is the store. |
+| `pos_blobs` | Records of large changes, images, checkpoint parts, and uploads being checked | **Never** |
+| `pos_checkpoints` | Which checkpoints are complete | Leave it to the app |
+| `pos_attempts`, `pos_seen` | Failed sign-ins and the last activity of each session | Leave it to the app |
+
 ### A commit
 
 | Field | Meaning |

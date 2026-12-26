@@ -5,7 +5,7 @@ import { useFormContext } from 'react-hook-form';
 import { api } from '../lib/api.ts';
 import { cash, day, money, percent, today } from '../lib/format.ts';
 import { useAction, useGet } from '../lib/query.ts';
-import { useSession } from '../lib/session.tsx';
+import { useMe, useSession } from '../lib/session.tsx';
 import { Amount, Field, Form, Pick, Text, Tick } from '../ui/fields.tsx';
 import { Button, ErrorNote, Loaded, Notice, Tabs, ask, toast } from '../ui/kit.tsx';
 import { Table } from '../ui/table.tsx';
@@ -29,7 +29,7 @@ const Two = ({ children }: { children: ReactNode }) => <div className="grid gap-
 const lines = (v: string) => v.split('\n').map((x) => x.trim()).filter(Boolean);
 
 function Section({ tab, s, save }: { tab: string; s: All; save: (patch: object) => Promise<void> }) {
-  const lk = useLookups();
+  const lk = useLookups(); const me = useMe();
   if (tab === 'store') return (
     <Form schema={z.object({ name: z.string().trim().min(1, 'Enter the store name.').max(120), address: z.string().max(300), phone: z.string().max(60), email: z.union([z.literal(''), z.email('Enter a valid email.')]), registration: z.string(), logoMediaId: z.string().nullable(), storeCode: z.string().regex(/^[A-Z0-9]{2,10}$/, 'Use 2 to 10 capital letters or digits.'), currencyCode: z.string().length(3, 'Use a three-letter code such as PKR.'), currencySymbol: z.string().max(8), timeZone: z.string().min(1) })} submit="Save store details"
       defaults={{ name: s.store.name, address: s.store.address, phone: s.store.phone, email: s.store.email, registration: s.store.registrationFields.map((r) => `${r.label}: ${r.value}`).join('\n'), logoMediaId: s.store.logoMediaId, storeCode: s.storeCode, currencyCode: s.currency.code, currencySymbol: s.currency.symbol, timeZone: s.timeZone }}
@@ -68,7 +68,7 @@ function Section({ tab, s, save }: { tab: string; s: All; save: (patch: object) 
   if (tab === 'security') return (
     <Form schema={z.object({ idleLockMinutes: int(1, 720), sessionHours: int(1, 168) })} submit="Save" defaults={s.security} onSubmit={(security) => save({ security })}><Two><Amount name="idleLockMinutes" kind="qty" label="Lock the screen after, minutes" /><Amount name="sessionHours" kind="qty" label="Sign out after, hours" /></Two><p className="text-soft">Set your own password, PIN and two-step sign-in from your name at the bottom of the menu.</p></Form>);
   return (
-    <Form schema={z.object({ intervalHours: int(0, 168), keep: int(1, 365) })} submit="Save" defaults={s.backups} onSubmit={(backups) => save({ backups })}><Two><Amount name="intervalHours" kind="qty" label="Back up every, hours" hint="0 turns automatic backups off." /><Amount name="keep" kind="qty" label="Backups to keep on this server" /></Two></Form>);
+    me.store === 'database' ? <Notice>This store is kept in a database, so there is no backup folder and nothing to schedule here. Download a backup on the Backups page.</Notice> : <Form schema={z.object({ intervalHours: int(0, 168), keep: int(1, 365) })} submit="Save" defaults={s.backups} onSubmit={(backups) => save({ backups })}><Two><Amount name="intervalHours" kind="qty" label="Back up every, hours" hint="0 turns automatic backups off." /><Amount name="keep" kind="qty" label="Backups to keep on this server" /></Two></Form>);
 }
 function Logo() {
   const { watch, setValue } = useFormContext<{ logoMediaId: string | null }>(); const id = watch('logoMediaId'); const act = useAction();

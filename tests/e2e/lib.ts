@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { PASSWORD, ROOT, Server, type Client } from '../support/server.ts';
+import { IN_DATABASE, PASSWORD, ROOT, Server, type Client } from '../support/server.ts';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright') as { chromium: any; devices: Record<string, object> };
-export { PASSWORD, ROOT, devices };
+export { IN_DATABASE, PASSWORD, ROOT, devices };
 export const OUT = path.join(ROOT, 'test-results/e2e'); fs.mkdirSync(OUT, { recursive: true });
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 export interface Check { part: string; name: string; ok: boolean; ms: number; note: string }

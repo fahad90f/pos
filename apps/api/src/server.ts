@@ -9,7 +9,7 @@ import { importRoutes } from './routes/imports.ts';
 import { sellingRoutes } from './routes/selling.ts';
 import { stockRoutes } from './routes/stock.ts';
 import { Backups } from './services/backups.ts';
-import { issueSetupCode } from './setup-code.ts';
+import { showSetupCode } from './setup-code.ts';
 
 const cfg = loadConfig(); const levels = { error: 0, warn: 1, info: 2 } as const; const max = levels[cfg.logLevel as keyof typeof levels] ?? 2;
 const log: Log = (level, msg, extra) => { if (levels[level] <= max) process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra })}\n`); };
@@ -27,8 +27,8 @@ process.on('unhandledRejection', (e) => { log('error', 'Unhandled rejection', { 
 process.on('uncaughtException', (e) => { log('error', 'Uncaught exception. The process will stop; committed work is safe', { message: e.message, stack: e.stack }); process.exit(1); });
 
 try { await app.open(); } catch (e) { const locked = (e as { code?: string }).code === 'LOCKED'; log('error', locked ? (e as Error).message : 'The store could not be opened', { message: (e as Error).message }); process.exit(locked ? 3 : 1); }
-if (app.ready) { await backups.init(); backups.start(); }
+if (app.ready) await backups.init(); if (!app.db) backups.start();
 await fastify.listen({ host: cfg.host, port: cfg.port });
-const at = fastify.server.address(); log('info', 'Listening', { host: cfg.host, port: typeof at === 'object' ? at?.port : cfg.port, dataDir: cfg.dataDir, testMode: cfg.testMode });
-if (app.ready && auth.needsSetup) process.stdout.write(`\n  First run: open the site and enter this installation code (valid for 60 minutes, one use):\n\n      ${issueSetupCode(auth)}\n\n`);
+const at = fastify.server.address(); log('info', 'Listening', { host: cfg.host, port: typeof at === 'object' ? at?.port : cfg.port, ...(cfg.database ? { store: 'database' } : { dataDir: cfg.dataDir }), testMode: cfg.testMode });
+await showSetupCode(auth);
 if (!cfg.secureCookies && !['127.0.0.1', '::1', 'localhost'].includes(cfg.host)) log('warn', 'POS_ALLOW_HTTP is on while listening on the network. Passwords and sessions can be read by anyone on it. Put HTTPS in front.');

@@ -2,9 +2,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PASSWORD, ROOT, Server, tempDir, uid, type Client } from '../support/server.ts';
+import { IN_DATABASE, PASSWORD, ROOT, Server, tempDir, uid, type Client } from '../support/server.ts';
 
-describe('Backups, restore and the command line (A21, A24)', () => {
+describe.skipIf(IN_DATABASE)('Backups, restore and the command line (A21, A24)', () => {
   const s = new Server(); let a: Client; let sale: any; const out = tempDir('restored'); fs.rmSync(out, { recursive: true });
   const cli = (args: string[], o: { env?: object; input?: string } = {}) => { const r = spawnSync(process.execPath, [path.join(ROOT, 'dist/api/cli.mjs'), ...args], { cwd: ROOT, input: o.input ?? '', encoding: 'utf8', env: { PATH: process.env.PATH!, HOME: process.env.HOME!, POS_DATA_DIR: s.dir, POS_BACKUP_KEY_FILE: s.keyFile, ...o.env } }); return { code: r.status, text: `${r.stdout}${r.stderr}` }; };
   beforeAll(async () => { await s.start(); a = await s.setup(); await a.import('b.xlsx', fs.readFileSync('templates/POS-Product-Import.xlsx'), { sheet: 'Examples' }); const sh = await a.openShift(); const v = await a.scan('TEE-BLK-M'); sale = (await a.ok(a.sell(a.cart([{ variantId: v.id, qty: 2 }]), sh.id))).receipt; await a.ok(a.post('/returns', { saleId: sale.id, lines: [{ saleLineId: sale.lines[0].id, qty: 1, disposition: 'damaged' }], reason: 'Torn seam', registerId: 'reg_01', shiftId: sh.id, approvalIds: [] }, uid())); }); afterAll(async () => { await s.destroy(); fs.rmSync(out, { recursive: true, force: true }); });

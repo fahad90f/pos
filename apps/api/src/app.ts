@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { AppError, SCHEMA_VERSION, conflict, type TableName } from '@pos/contracts';
 import { State, Tx, bootstrap, newId, SYSTEM, type Actor, type Change, breathe, turnOver, urgently, validateRecord } from '@pos/domain';
-import { Journal, RecoveryIncident, StorageError, sha256, type Applier, type FaultPoint } from '@pos/storage-json';
+import { Behind, DatabaseError, DatabaseJournal, entryWeight, Journal, Libsql, RecoveryIncident, Rewound, StorageError, sha256, type Applier, type FaultPoint, type Store } from '@pos/storage-json';
 import type { Config } from './config.ts';
 
 export type Log = (level: 'info' | 'warn' | 'error', msg: string, extra?: object) => void;
@@ -11,16 +11,19 @@ export interface Timing { n: number; queue: number[]; commit: number[] }
 /** Owns the committed state and the single writer queue. Every change to business data goes through `mutate` or `bulk`. */
 export class App {
   readonly cfg: Config; readonly log: Log; readonly events = new EventEmitter();
-  state = new State(); journal: Journal; ready = false; incident: { code?: 'TEMPORARY_DISK'; message: string; file: string; fix: string } | null = null;
+  state = new State(); journal: Store; ready = false; incident: { code?: 'TEMPORARY_DISK' | 'PREVIEW_SITE' | 'DATABASE'; message: string; file: string; fix: string } | null = null;
   recovery: { replayed: number; snapshot: number; ms: number; warnings: string[] } | null = null;
   readonly inFlight = new Set<string>(); readonly timing: Timing = { n: 0, queue: [], commit: [] };
   private tail: Promise<unknown> = Promise.resolve(); private sinceSnapshot = 0; closing = false;
   lastBackup: { at: string | null; ok: boolean; message: string } = { at: null, ok: true, message: 'No backup yet' };
 
   constructor(cfg: Config, log: Log) { this.cfg = cfg; this.log = log; this.events.setMaxListeners(200); this.journal = this.makeJournal(); }
-  private makeJournal() {
-    return new Journal(this.cfg.dataDir, { schemaVersion: SCHEMA_VERSION, breathe, log: (m, x) => this.log('warn', m, x), ...(this.cfg.fault ? { fault: (p: FaultPoint, op: string) => this.injectFault(p, op) } : {}) });
+  private makeJournal(): Store {
+    const o = { schemaVersion: SCHEMA_VERSION, breathe, log: (m: string, x?: object) => this.log('warn', m, x), ...(this.cfg.fault ? { fault: (p: FaultPoint, op: string) => this.injectFault(p, op) } : {}) }; const d = this.cfg.database;
+    return d ? new DatabaseJournal(new Libsql(d), { ...o, ...(d.prefix ? { prefix: d.prefix } : {}) }) : new Journal(this.cfg.dataDir, o);
   }
+  /** The shared database, or null when this server alone owns a data folder. */
+  get db(): DatabaseJournal | null { return this.journal.kind === 'database' ? (this.journal as DatabaseJournal) : null; }
   /** Test mode only: stop dead at a chosen point of a chosen operation. */
   private injectFault(p: FaultPoint, op: string) { const [point, target] = this.cfg.fault!.split('/'); if (point === p && target === op) process.kill(process.pid, 'SIGKILL'); }
   readonly applier: Applier = {
@@ -31,25 +34,67 @@ export class App {
   };
 
   async open(o: { readOnly?: boolean } = {}) {
-    const t0 = performance.now(); this.state.freeze = this.cfg.testMode;
+    const t0 = performance.now(); this.state.freeze = this.cfg.testMode; this.incident = null;
+    if (this.cfg.database && this.cfg.previewSite) {
+      this.incident = { code: 'PREVIEW_SITE', message: 'This is a preview of the site, and previews do not open the shop\'s database.', file: '', fix: 'Use the production address. To try things here, give previews their own database and set POS_PREVIEW_DATABASE to 1 for the Preview environment only.' };
+      this.log('error', 'The store was not opened', this.incident); return;
+    }
     // On a host that throws files away, an empty store would look normal and lose every sale at the next stop. Nothing is created there unless the owner asks for a trial.
-    if (this.cfg.temporaryDisk && !this.cfg.allowTemporaryStore && !o.readOnly) {
-      this.incident = { code: 'TEMPORARY_DISK', message: 'This host does not keep files, so sales would be lost.', file: '', fix: 'Run the store on a machine with its own disk, as described in docs/SETUP.md. For a trial with made-up data only, set POS_ALLOW_TEMPORARY_STORE to 1 and deploy again.' };
+    if (this.cfg.temporaryDisk && !this.cfg.database && !this.cfg.allowTemporaryStore && !o.readOnly) {
+      this.incident = { code: 'TEMPORARY_DISK', message: 'This host does not keep files, so sales would be lost.', file: '', fix: 'Connect a Turso database with TURSO_DATABASE_URL and TURSO_AUTH_TOKEN and deploy again, as described in docs/VERCEL.md. For a trial with made-up data only, set POS_ALLOW_TEMPORARY_STORE to 1 instead.' };
       this.log('error', 'The store was not opened', this.incident); return;
     }
     try {
       const r = await this.journal.open(this.applier, o); this.state.seq = this.journal.seq;
       this.recovery = { replayed: r.replayed, snapshot: r.snapshot, warnings: r.warnings, ms: Math.round(performance.now() - t0) };
-      if (r.created && !o.readOnly) await this.mutate({ op: 'bootstrap', actor: SYSTEM, requestId: 'startup' }, (tx) => { bootstrap(tx); return null; });
+      if (r.created && this.had) throw new RecoveryIncident('The database is empty, but this server had a store open in it.', '', 'Go back to an earlier state of the database in Turso, or load a backup into a new, empty database. The store stays closed so nothing is lost.');
+      if (r.created && !o.readOnly) await this.write({ op: 'bootstrap', actor: SYSTEM, requestId: 'startup' }, (tx) => { if (!tx.state.settings) bootstrap(tx); return null; });
+      else if (r.created) throw new RecoveryIncident('There is no store here yet.', '', 'Start the server once to create it.');
       else if (!this.state.settings) throw new RecoveryIncident('The store settings are missing from the recovered data.', 'commits', 'Restore from a backup.');
-      this.ready = true; if (!o.readOnly) this.indexWords();
+      this.ready = this.had = true; if (!o.readOnly) this.indexWords(); this.sinceSnapshot = r.weight;
       this.log('info', 'Store opened', { sequence: this.state.seq, ...this.recovery });
     } catch (e) {
+      // A database that does not answer may be back in a moment, so the next request tries again. Until then nothing is shown or saved.
+      const down = this.cfg.database ? this.databaseTrouble(e) : null; if (down) { this.incident = down; this.state = new State(); this.retryAt = Date.now() + 2000; this.log('error', 'The database could not be opened', { message: down.message }); return; }
       if (!(e instanceof RecoveryIncident)) throw e;
       // Never start empty or half-loaded: keep the evidence, refuse all work and say what to do.
-      this.incident = { message: e.message, file: e.file, fix: e.fix }; this.state = new State();
+      this.incident = { message: e.message, file: e.file, fix: e.fix }; this.state = new State(); this.retryAt = Date.now() + 30_000;
       this.log('error', 'Recovery stopped', this.incident);
     }
+  }
+
+  /* ---------- Several copies of the server on one database ---------- */
+  private retryAt = 0; /** A store was open here before. */ private had = false; private pulling: Promise<void> | null = null; private next: Promise<void> | null = null;
+  private databaseTrouble(e: unknown): App['incident'] {
+    const d = e instanceof DatabaseError ? e : e instanceof AppError && e.code === 'DATABASE' ? e : (e as Error).cause instanceof DatabaseError ? ((e as Error).cause as DatabaseError) : null; if (!d) return null;
+    return { code: 'DATABASE', message: d.message, file: '', fix: d instanceof DatabaseError && d.kind === 'refused' ? 'Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in the settings of the host, then deploy again.' : 'Nothing was changed. Try again in a moment. If it goes on, look at the database in Turso.' };
+  }
+  /** Take in everything recorded up to the moment of this call. Calls made while a look is under way share the next one. */
+  fresh(): Promise<void> {
+    if (!this.cfg.database) return Promise.resolve();
+    if (!this.pulling) return (this.pulling = this.pull().finally(() => { this.pulling = null; }));
+    return (this.next ??= this.pulling.catch(() => undefined).then(() => { this.next = null; return this.fresh(); }));
+  }
+  private async pull() {
+    // Nobody can restart a server that the host runs, so a closed store looks again by itself after a while. Looking changes nothing.
+    if (!this.ready) { if (this.retryAt && Date.now() >= this.retryAt && !this.closing) await this.reopen(); return; }
+    try { await this.db!.advance((seq, changes, op) => this.published(seq, changes as Change[], op)); } catch (e) {
+      // Either someone took the database back to an earlier state, or it is damaged. Reading it from the start tells which.
+      if (e instanceof Rewound || e instanceof RecoveryIncident || (e instanceof DatabaseError && /no such table/i.test(e.message))) { this.log('warn', 'The database no longer continues what this server had read. Reading it again', { message: e.message }); return this.reopen(); }
+      const down = this.databaseTrouble(e); if (!down) throw e; this.log('error', 'The database did not answer', { message: down.message }); throw new AppError(503, 'DATABASE', `${down.message} ${down.fix}`);
+    }
+  }
+  private async reopen() { this.ready = false; const { along } = this.db!; this.ring.length = 0; this.retryAt = 0; this.state = new State(); this.journal = this.makeJournal(); this.db!.along = along; await this.open(); }
+
+  /** The last changes, for pages that ask what is new instead of keeping a connection open. */
+  private readonly ring: { seq: number; topics: string[] }[] = [];
+  /** Kinds of records changed after `since`, or null when that is too long ago to tell. */
+  changedSince(since: number): string[] | null { if (since === this.state.seq) return []; if (since > this.state.seq || !this.ring.length || this.ring[0]!.seq > since + 1) return null; return [...new Set(this.ring.filter((x) => x.seq > since).flatMap((x) => x.topics))]; }
+  private lastSweep = 0;
+  /** Housekeeping in the database. Done while answering a page's quiet question, because such a host stops the server between requests. */
+  async upkeep() {
+    if (!this.db || !this.ready || this.closing) return;
+    try { if (this.sinceSnapshot >= 200) { this.sinceSnapshot = 0; await this.db.snapshot(this.applier); } if (Date.now() - this.lastSweep > 3_600_000) { this.lastSweep = Date.now(); await this.db.sweep(); } } catch (e) { this.log('error', 'Database upkeep failed', { message: (e as Error).message }); }
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {
@@ -60,7 +105,7 @@ export class App {
   private sample(a: number[], v: number) { a.push(v); if (a.length > 5000) a.splice(0, 2500); }
   private guard() {
     if (this.closing) throw new AppError(503, 'SHUTTING_DOWN', 'The server is restarting. Try again in a moment.');
-    if (!this.journal.halted && this.journal.freeBytes() < 5 * 1024 * 1024) throw new AppError(503, 'DISK_FULL', 'The server disk is full. Nothing was saved. Free some space and try again.');
+    const free = this.journal.freeBytes(); if (!this.journal.halted && free !== null && free < 5 * 1024 * 1024) throw new AppError(503, 'DISK_FULL', 'The server disk is full. Nothing was saved. Free some space and try again.');
   }
   /** A repeat of a finished request gets the original answer; the same key with other content is refused. */
   replay(m: WriteMeta): { result: unknown } | null {
@@ -69,35 +114,51 @@ export class App {
     return { result: r.result };
   }
   private toAppError(e: unknown): unknown {
-    if (e instanceof StorageError) { this.log('error', 'Write failed', { message: e.message, uncertain: e.uncertain }); return new AppError(503, e.uncertain ? 'WRITER_HALTED' : 'WRITE_FAILED', e.uncertain ? e.message : `${e.message} Nothing was changed.`); }
+    if (e instanceof StorageError) { this.log('error', 'Write failed', { message: e.message, uncertain: e.uncertain }); return this.db && e.uncertain ? new AppError(503, 'UNCERTAIN', `${e.message} Try again to check; it is never recorded twice.`) : new AppError(503, e.uncertain ? 'WRITER_HALTED' : 'WRITE_FAILED', e.uncertain ? e.message : `${e.message} Nothing was changed.`); }
     return e;
   }
   private commitMeta(m: WriteMeta, tx: Tx, txId: string) { return { txId, at: tx.stamp.at, businessDate: tx.stamp.businessDate, actorId: m.actor.id, op: m.op, requestId: m.requestId, requestDigest: m.idem?.digest ?? '' }; }
   private rememberResult(tx: Tx, m: WriteMeta, result: unknown) { if (m.idem) tx.put('idempotency', { id: `${m.op}:${m.idem.key}`, digest: m.idem.digest, userId: m.actor.id, op: m.op, at: tx.stamp.at, result: result ?? null }); }
+  /** Take over what this server has just recorded, unless the store was read again from the start in the meantime. */
+  private land(tx: Tx, changes: Change[], seq: number, op: string) { if (tx.state !== this.state) return; this.state.apply(changes, seq); this.published(seq, changes, op); }
   private published(seq: number, changes: Change[], op: string) {
+    if (this.ring.length && this.ring[this.ring.length - 1]!.seq !== seq - 1) this.ring.length = 0;
     this.applier.seq = seq; const topics = [...new Set(changes.map((c) => c.t))].filter((t) => !['audit', 'idempotency', 'counters', 'sessions'].includes(t));
+    this.ring.push({ seq, topics }); if (this.ring.length > 2000) this.ring.splice(0, 1000);
     if (topics.length) this.events.emit('commit', { seq, topics, op });
-    this.sinceSnapshot += 1 + Math.floor(changes.length / 500);
+    this.sinceSnapshot += this.db ? entryWeight(changes.length) : 1 + Math.floor(changes.length / 500);
     if (this.state.words.waiting > 200) this.indexWords();
-    if (this.sinceSnapshot >= 1000) { this.sinceSnapshot = 0; void this.journal.snapshot(this.applier).catch((e) => this.log('error', 'Checkpoint failed', { message: (e as Error).message })); }
+    if (!this.db && this.sinceSnapshot >= 1000) { this.sinceSnapshot = 0; void this.journal.snapshot(this.applier).catch((e) => this.log('error', 'Checkpoint failed', { message: (e as Error).message })); }
   }
 
   private indexing = false;
   /** Read new search words a few at a time, between requests. */
   indexWords() { if (this.indexing) return; this.indexing = true; const step = () => { if (this.state.indexWords(250) && !this.closing) setImmediate(step); else this.indexing = false; }; setImmediate(step); }
 
-  /** Run one operation inside the writer. `fn` must be synchronous, so nothing can change underneath it. */
+  /** Another server was first: take in what it recorded, so the same operation can be decided again on the new facts. */
+  private async behind(e: unknown, attempt: number) {
+    if (!(e instanceof Behind)) throw e; if (attempt >= 25) throw conflict('BUSY', 'Too many changes are being saved at once. Nothing was changed. Try again.');
+    if (attempt > 2) await new Promise((r) => setTimeout(r, Math.random() * 20 * attempt));
+    if (!this.ready) return this.db!.advance((seq, changes, op) => this.published(seq, changes as Change[], op));
+    await this.fresh(); if (!this.ready) throw new AppError(503, 'NOT_READY', 'The store is not available.');
+  }
+  private async write<T>(m: WriteMeta, fn: (tx: Tx) => T): Promise<{ result: T; replayed: boolean }> {
+    for (let attempt = 0; ; attempt++) {
+      const again = this.replay(m); if (again) return { result: again.result as T, replayed: true };
+      this.guard(); const base = this.journal.seq; const tx = new Tx(this.state, m.actor, new Date(), m.requestId); const result = fn(tx); if (!tx.changes.size) return { result, replayed: false };
+      this.rememberResult(tx, m, result); const changes = tx.finish();
+      try { await this.journal.commit(this.commitMeta(m, tx, newId('tx')), changes, [], base, (seq) => this.land(tx, changes, seq, m.op)); return { result, replayed: false }; } catch (e) { await this.behind(e, attempt); }
+    }
+  }
+
+  /**
+   * Run one operation inside the writer. `fn` must be synchronous, so nothing can change underneath it, and must only
+   * touch `tx`: with a shared database it runs again when another server recorded something first.
+   */
   async mutate<T>(m: WriteMeta, fn: (tx: Tx) => T, after?: (r: T) => void): Promise<{ result: T; replayed: boolean }> {
-    if (!this.ready && m.op !== 'bootstrap') throw new AppError(503, 'NOT_READY', 'The store is not available.');
+    if (!this.ready) throw new AppError(503, 'NOT_READY', 'The store is not available.');
     const tag = m.idem ? `${m.op}:${m.idem.key}` : null; if (tag) this.inFlight.add(tag);
-    try {
-      return await urgently(() => this.enqueue(async () => {
-        const again = this.replay(m); if (again) return { result: again.result as T, replayed: true };
-        this.guard(); const tx = new Tx(this.state, m.actor, new Date(), m.requestId); const result = fn(tx); if (!tx.changes.size) return { result, replayed: false };
-        this.rememberResult(tx, m, result); const changes = tx.finish(); const seq = await this.journal.commit(this.commitMeta(m, tx, newId('tx')), changes);
-        this.state.apply(changes, seq); after?.(result); this.published(seq, changes, m.op); return { result, replayed: false };
-      }));
-    } catch (e) { throw this.toAppError(e); } finally { if (tag) this.inFlight.delete(tag); }
+    try { return await urgently(() => this.enqueue(async () => { const r = await this.write(m, fn); if (!r.replayed) after?.(r.result); return r; })); } catch (e) { throw this.toAppError(e); } finally { if (tag) this.inFlight.delete(tag); }
   }
 
   /**
@@ -118,10 +179,12 @@ export class App {
         const txId = newId('tx'); progress?.('Writing'); const payloads = await this.journal.stage(txId, changes); progress?.('Publishing');
         try {
           const done = await this.enqueue(async () => {
-            if (this.replay(m)) return 'retry'; if (!tx.readsStillCurrent()) return 'retry';
-            const seq = await this.journal.commit(this.commitMeta(m, tx, txId), [], payloads); this.state.apply(changes, seq); this.published(seq, changes, m.op); return 'done';
+            for (let k = 0; ; k++) {
+              if (this.replay(m)) return 'retry'; if (!tx.readsStillCurrent()) return 'retry';
+              try { await this.journal.commit(this.commitMeta(m, tx, txId), [], payloads, this.journal.seq, (seq) => this.land(tx, changes, seq, m.op)); return 'done'; } catch (e) { await this.behind(e, k); }
+            }
           });
-          if (done === 'done') { void this.journal.snapshot(this.applier).catch((e) => this.log('error', 'Checkpoint failed', { message: (e as Error).message })); return { result, replayed: false }; }
+          if (done === 'done') { if (!this.db) void this.journal.snapshot(this.applier).catch((e) => this.log('error', 'Checkpoint failed', { message: (e as Error).message })); return { result, replayed: false }; }
         } catch (e) { if (!(e instanceof StorageError && e.uncertain)) await this.journal.unstage(txId); throw e; }
         await this.journal.unstage(txId);
       }

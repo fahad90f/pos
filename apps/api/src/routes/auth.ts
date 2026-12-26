@@ -4,15 +4,19 @@ import { SYSTEM, activeTax, newId, stamp, type State } from '@pos/domain';
 import { actorOf, checkPasswordStrength, hashSecret, newTotpSecret, totpStep, type SessionRec } from '../auth.ts';
 import { digestOf, type App } from '../app.ts';
 import { COOKIE, lockSession, type Ctx, type Router } from '../http.ts';
+import { Stash } from '../services/jobs.ts';
+import { showSetupCode } from '../setup-code.ts';
 import { randomBytes } from 'node:crypto';
 
 export const shiftBrief = (s: ShiftRec): ShiftBrief => ({ id: s.id, number: s.number, status: s.status, operatorId: s.operatorId, operatorName: s.operatorName, openedAt: s.createdAt, openingMinor: s.openingMinor, registerId: s.registerId, registerName: s.registerName });
 export function publicConfig(s: State): PublicConfig { const x = s.settings!; return { store: x.store, storeCode: x.storeCode, currency: x.currency, timeZone: x.timeZone, receipt: x.receipt, discounts: x.discounts, returns: x.returns, shift: x.shift, scanner: x.scanner, shortcuts: x.shortcuts, units: x.units, priceLists: x.priceLists, expenseCategories: x.expenseCategories, idleLockMinutes: x.security.idleLockMinutes }; }
+/** Data that disappears when the host stops the server. */
+const isTrial = (app: App) => app.cfg.temporaryDisk && !app.db;
 export function meOf(app: App, u: UserRec, s: SessionRec, recentAuth: boolean): Me {
   const st = app.state; const reg = s.registerId ? st.get('registers', s.registerId) : null; const shiftId = reg ? st.openShiftByRegister.get(reg.id) : undefined;
   return {
     user: { id: u.id, username: u.username, name: u.name, role: u.role, prefs: u.prefs, mfa: !!u.mfa, hasPin: !!u.pinHash, registerIds: u.registerIds, locationIds: u.locationIds }, permissions: [...ROLE_PERMISSIONS[u.role]], csrf: s.csrf, locked: s.locked,
-    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st), temporary: app.cfg.temporaryDisk,
+    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st), temporary: isTrial(app), store: app.journal.kind, sequence: st.seq,
     pendingTax: !activeTax(st, stamp(new Date(), st.settings!.timeZone).businessDate),
   };
 }
@@ -21,13 +25,13 @@ export function authRoutes(r: Router) {
   const setCookie = (c: Ctx, token: string | null) => c.reply.setCookie(COOKIE, token ?? '', { path: '/', httpOnly: true, sameSite: 'strict', secure: c.app.cfg.secureCookies, ...(token ? { maxAge: c.state.settings!.security.sessionHours * 3600 } : { maxAge: 0 }) });
   const me = (c: Ctx<unknown, unknown>, s = c.session) => { const session = c.state.get('sessions', s.id)!; return meOf(c.app, c.state.get('users', session.userId)!, session, c.auth.isRecent(s.id)); };
 
-  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, (c) => ({ needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name, temporary: c.app.cfg.temporaryDisk }));
+  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, async (c) => { if (c.app.db) await showSetupCode(c.auth); return { needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name, temporary: isTrial(c.app), store: c.app.journal.kind }; });
   r.post('/setup', {
     summary: 'Create the first admin with the one-use installation code', public: true,
     body: z.object({ code: z.string().min(6).max(100), name: z.string().min(1).max(80), username: z.string().min(3).max(60), password: Password, storeName: z.string().min(1).max(120), address: z.string().max(300).default(''), phone: z.string().max(60).default(''), timeZone: z.string().default('Asia/Karachi'), currency: z.string().length(3).default('PKR'), tax: z.discriminatedUnion('mode', [z.object({ mode: z.literal('LATER') }), z.object({ mode: z.literal('NONE') }), z.object({ mode: z.enum(['EXCLUSIVE', 'INCLUSIVE']), name: z.string().min(1).max(80), rateBps: z.number().int().min(1).max(10000) })]) }),
   }, async (c) => {
     if (!c.auth.needsSetup) throw conflict('ALREADY_SET_UP', 'This store already has an admin. Sign in instead.');
-    const s = c.auth.setupSecret; if (!s || s.until < Date.now() || s.hash !== digestOf(c.body.code.trim())) throw new AppError(403, 'SETUP_CODE', 'That installation code is wrong or has expired. Restart the server to get a new one.');
+    const guess = `setup:${c.req.ip}`; await c.auth.checkBackoff(guess); if (!(await c.auth.setupCodeOk(c.body.code))) { await c.auth.failed(guess); throw new AppError(403, 'SETUP_CODE', `That installation code is wrong or has expired. ${c.app.db ? 'Reload this page, then look for the newest code in the server log.' : 'Restart the server to get a new one.'}`); }
     checkPasswordStrength(c.body.password, c.body.username); checkZone(c.body.timeZone); const passwordHash = await hashSecret(c.body.password);
     const id = await c.app.mutate({ op: 'setup', actor: SYSTEM, requestId: c.req.id }, (tx) => {
       if (!c.auth.needsSetup) throw conflict('ALREADY_SET_UP', 'This store already has an admin.');
@@ -53,11 +57,11 @@ export function authRoutes(r: Router) {
     await c.write((tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { passwordHash }); for (const s of tx.state.sessionsByUser.get(c.user.id) ?? []) if (s !== c.session.id) tx.del('sessions', s); tx.audit('auth.password', c.user.id, c.user.username); return { ok: true }; }); return me(c);
   });
   r.post('/auth/pin', { summary: 'Set or remove the quick unlock PIN', recent: true, body: z.object({ pin: z.string().regex(/^\d{4,8}$/, 'Use 4 to 8 digits.').nullable() }) }, async (c) => { if (c.body.pin && new Set(c.body.pin).size < 2) throw invalid('pin', 'Use more than one digit.'); const pinHash = c.body.pin ? await hashSecret(c.body.pin) : null; await c.app.mutate({ op: 'auth.pin', actor: c.actor, requestId: c.req.id }, (tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { pinHash }); tx.audit('auth.pin', c.user.id, c.user.username, { set: !!pinHash }); }); return me(c); });
-  const pendingMfa = new Map<string, string>();
-  r.post('/auth/mfa/start', { summary: 'Begin two-step sign-in setup', recent: true }, (c) => { const secret = newTotpSecret(); pendingMfa.set(c.user.id, secret); return { secret, uri: `otpauth://totp/${encodeURIComponent(`${c.state.settings!.store.name}:${c.user.username}`)}?secret=${secret}&issuer=${encodeURIComponent(c.state.settings!.store.name)}` }; });
+  const pendingMfa = new Stash<string>(r.app, 'mfa', 15);
+  r.post('/auth/mfa/start', { summary: 'Begin two-step sign-in setup', recent: true }, async (c) => { const secret = newTotpSecret(); await pendingMfa.put(c.user.id, secret, c.user.id); return { secret, uri: `otpauth://totp/${encodeURIComponent(`${c.state.settings!.store.name}:${c.user.username}`)}?secret=${secret}&issuer=${encodeURIComponent(c.state.settings!.store.name)}` }; });
   r.post('/auth/mfa/confirm', { summary: 'Finish two-step setup and get recovery codes', recent: true, body: z.object({ code: z.string().regex(/^\d{6}$/) }) }, async (c) => {
-    const secret = pendingMfa.get(c.user.id); const step = secret ? totpStep(secret, c.body.code, 0) : null; if (!secret || step === null) throw invalid('code', 'That code does not match. Check the phone clock and try again.');
-    const recovery = Array.from({ length: 8 }, () => randomBytes(5).toString('hex').toUpperCase()); await c.app.mutate({ op: 'auth.mfa', actor: c.actor, requestId: c.req.id }, (tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { mfa: { secret, lastStep: step, recovery: recovery.map((x) => digestOf(x)) } }); tx.audit('auth.mfa_on', c.user.id, c.user.username); }); pendingMfa.delete(c.user.id); return { recovery: recovery.map((x) => `${x.slice(0, 5)}-${x.slice(5)}`) };
+    const secret = await pendingMfa.peek(c.user.id, c.user.id, { latest: true }); const step = secret ? totpStep(secret, c.body.code, 0) : null; if (!secret || step === null) throw invalid('code', 'That code does not match. Check the phone clock and try again.');
+    const recovery = Array.from({ length: 8 }, () => randomBytes(5).toString('hex').toUpperCase()); await c.app.mutate({ op: 'auth.mfa', actor: c.actor, requestId: c.req.id }, (tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { mfa: { secret, lastStep: step, recovery: recovery.map((x) => digestOf(x)) } }); tx.audit('auth.mfa_on', c.user.id, c.user.username); }); await pendingMfa.drop(c.user.id); return { recovery: recovery.map((x) => `${x.slice(0, 5)}-${x.slice(5)}`) };
   });
   r.post('/auth/mfa/disable', { summary: 'Turn off two-step sign-in', recent: true }, async (c) => { await c.write((tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { mfa: null }); tx.audit('auth.mfa_off', c.user.id, c.user.username); return { ok: true }; }); return me(c); });
   r.post('/auth/prefs', { summary: 'Save personal display preferences and filter presets', body: z.object({ key: z.string().regex(/^[\w.-]{1,60}$/), value: z.unknown() }) }, async (c) => { if (JSON.stringify(c.body.value ?? null).length > 20_000) throw invalid('value', 'Too much to save.'); await c.app.mutate({ op: 'prefs', actor: c.actor, requestId: c.req.id }, (tx) => { const u = tx.must('users', c.user.id, 'Account'); tx.put('users', { ...u, prefs: { ...u.prefs, [c.body.key]: c.body.value ?? null } }); }); return { ok: true }; });
