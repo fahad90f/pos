@@ -18,13 +18,13 @@ export async function part(name: string, work: (x: Part) => Promise<void>, tax: 
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify({ checks: x.checks, facts: x.facts }, null, 1));
 }
 export class Part {
-  checks: Check[] = []; facts: Record<string, unknown> = {}; name: string; s: Server; a: Client; browser: any; page: any = null; noise: string[] = []; waiting = 0;
+  checks: Check[] = []; facts: Record<string, unknown> = {}; name: string; s: Server; a: Client; browser: any; page: any = null; noise: string[] = []; waiting = new Set<unknown>();
   constructor(name: string, s: Server, a: Client, browser: any) { this.name = name; this.s = s; this.a = a; this.browser = browser; }
   /** A new window. Console errors, page errors and unexpected server errors are collected, and fail the check they happen in. */
   async open(options: object = {}, allow: RegExp = /401|403|404|409|422/) {
     const ctx = await this.browser.newContext({ viewport: { width: 1366, height: 768 }, ...options }); const p = await ctx.newPage(); p.setDefaultTimeout(6000); await p.addInitScript('globalThis.__name = (f) => f'); // The TypeScript loader wraps named functions in this.
     p.on('console', (m: any) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) this.noise.push(`console: ${m.text().slice(0, 300)}`); }); p.on('pageerror', (e: Error) => this.noise.push(`page error: ${e.message}`)); p.on('response', (r: any) => { if (r.status() >= 400 && !allow.test(String(r.status()))) this.noise.push(`${r.status()} ${r.url()}`); });
-    this.waiting = 0; p.on('request', (r: any) => { if (!r.url().endsWith('/events')) this.waiting++; }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, (r: any) => { if (!r.url().endsWith('/events')) this.waiting--; });
+    const open = (this.waiting = new Set<unknown>()); p.on('request', (r: any) => { if (!r.url().endsWith('/events')) open.add(r); }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, (r: any) => open.delete(r)); p.on('framenavigated', (f: any) => { if (f === p.mainFrame()) open.clear(); }); // Requests of the page just left are not always reported as finished.
     this.page = p; return p;
   }
   async check(name: string, work: () => Promise<string | void>) {
@@ -47,12 +47,14 @@ export class Part {
   /** Types a code the way a scanner does and waits for the cart and its total to settle. */
   async scan(code: string) { const p = this.page; await p.getByTestId('scan').focus(); const answer = p.waitForResponse((r: any) => r.url().includes('/quotes')); await p.keyboard.type(code); await p.keyboard.press('Enter'); await answer; await p.waitForFunction(() => document.querySelector<HTMLInputElement>('[data-testid=scan]')?.value === '' && /\d/.test(document.querySelector('[data-testid=cart-total]')?.textContent ?? '')); await p.waitForTimeout(60); }
   /** Problems that a keyboard or screen-reader user would meet, from the axe rule set. */
-  async axe(): Promise<string[]> { await this.page.evaluate(AXE); const r = await this.page.evaluate(() => (globalThis as any).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] })); return r.violations.map((v: any) => `${v.id} ×${v.nodes.length}: ${v.nodes[0].target.join(' ')} ${(v.nodes[0].any[0]?.message ?? '').slice(0, 120)}`); }
+  async axe(): Promise<string[]> { await within(this.page.evaluate(AXE), `loading the rules at ${this.page.url()}`); const r: any = await within(this.page.evaluate(() => (globalThis as any).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] })), `the accessibility rules at ${this.page.url()}`); return r.violations.map((v: any) => `${v.id} ×${v.nodes.length}: ${v.nodes[0].target.join(' ')} ${(v.nodes[0].any[0]?.message ?? '').slice(0, 120)}`); }
   /** Waits until nothing has been loading for a moment. Live updates keep one request open, so that one is not counted. */
-  async settle() { await this.page.waitForFunction(() => document.body.innerText.trim().length > 20).catch(() => 0); let quiet = 0; for (let i = 0; i < 120 && quiet < 4; i++) { await this.page.waitForTimeout(40); quiet = this.waiting <= 0 ? quiet + 1 : 0; } }
+  async settle() { await this.page.waitForFunction(() => document.body.innerText.trim().length > 20).catch(() => 0); let quiet = 0; for (let i = 0; i < 120 && quiet < 4; i++) { await this.page.waitForTimeout(40); quiet = !this.waiting.size ? quiet + 1 : 0; } }
   async overflow(): Promise<boolean> { return this.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1); }
 }
 export const same = (a: unknown, b: unknown, what = 'value') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+/** A page that stops answering must fail the check, not hang it. */
+export const within = async <T>(p: Promise<T>, what: string, ms = 20000): Promise<T> => { let t: NodeJS.Timeout | undefined; try { return await Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`No answer in ${ms / 1000} s: ${what}`)), ms); })]); } finally { clearTimeout(t); } };
 /** For results that a click brings about a moment later. */
 export const until = async (get: () => Promise<unknown>, want: unknown, what: string) => { let last: unknown; for (let i = 0; i < 40; i++) { last = await get(); if (JSON.stringify(last) === JSON.stringify(want)) return; await new Promise((ok) => setTimeout(ok, 75)); } same(last, want, what); };
 export const must = (v: unknown, what: string) => { if (!v) throw new Error(what); };
