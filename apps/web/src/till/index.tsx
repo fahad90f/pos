@@ -8,6 +8,7 @@ import { useGet } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
 import { TrialNotice } from '../auth/pages.tsx';
 import { Guard, Notice, ask, cx, toast } from '../ui/kit.tsx';
+import { KhataList, KhataPage } from './Khata.tsx';
 import { LostReply, readPending } from './Pay.tsx';
 import { ReceiptList, ReceiptPage, ReturnPage } from './Receipts.tsx';
 import { Sell, type Open } from './Sell.tsx';
@@ -25,12 +26,12 @@ function Screen() {
   const mine = me.shift?.operatorId === me.user.id; const ready = !!me.register && !!me.shift && mine;
   let body: ReactNode;
   if (!me.register) body = <ChooseRegister />; else if (!me.shift) body = <OpenShift />; else if (!mine) body = <Handover />; else if (me.shift.status === 'COUNTING') body = <ShiftPage />;
-  else body = <Guard at={at.pathname}><Routes><Route index element={<Sell open={open} setOpen={setOpen} />} /><Route path="receipts" element={<ReceiptList />} /><Route path="receipts/:id" element={<ReceiptPage />} /><Route path="return/:id" element={<ReturnPage />} /><Route path="shift" element={<ShiftPage />} /><Route path="*" element={<Navigate to="/cashier" replace />} /></Routes></Guard>;
+  else body = <Guard at={at.pathname}><Routes><Route index element={<Sell open={open} setOpen={setOpen} />} /><Route path="receipts" element={<ReceiptList />} /><Route path="receipts/:id" element={<ReceiptPage />} /><Route path="return/:id" element={<ReturnPage />} /><Route path="khata" element={<KhataList />} /><Route path="khata/:id" element={<KhataPage />} /><Route path="shift" element={<ShiftPage />} /><Route path="*" element={<Navigate to="/cashier" replace />} /></Routes></Guard>;
   const tab = ({ isActive }: { isActive: boolean }) => cx('flex min-h-11 items-center rounded-md px-3 font-medium', isActive ? 'bg-white text-ink' : 'text-[#dbe5e2] hover:bg-white/10');
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex flex-none items-center gap-1 bg-ink px-2 py-1 text-white sm:gap-2 sm:px-3">
-        {ready && <nav aria-label="Till" className="flex gap-0.5"><NavLink end to="/cashier" className={tab}>Sell</NavLink><button type="button" className={tab({ isActive: false })} onClick={() => show('holds')}>Held{holds.data?.length ? <span className="ml-1.5 rounded bg-white/20 px-1.5 tab-nums">{holds.data.length}</span> : null}</button><NavLink to="/cashier/receipts" className={tab}>Receipts</NavLink><NavLink to="/cashier/shift" className={tab}>Shift</NavLink></nav>}
+        {ready && <nav aria-label="Till" className="flex gap-0.5"><NavLink end to="/cashier" className={tab}>Sell</NavLink><button type="button" className={tab({ isActive: false })} onClick={() => show('holds')}>Held{holds.data?.length ? <span className="ml-1.5 rounded bg-white/20 px-1.5 tab-nums">{holds.data.length}</span> : null}</button><NavLink to="/cashier/receipts" className={tab}>Receipts</NavLink>{me.config.credit.enabled && <NavLink to="/cashier/khata" className={tab}>Khata</NavLink>}<NavLink to="/cashier/shift" className={tab}>Shift</NavLink></nav>}
         <div className="ml-auto hidden min-w-0 text-right text-[0.88rem] leading-tight text-[#dbe5e2] md:block"><div className="truncate font-medium text-white">{me.register ? `${me.config.store.name}, ${me.register.name}` : me.config.store.name}</div><div className="truncate">{me.user.name}{me.shift && `, shift ${me.shift.number}`}</div></div>
         <span role="status" className={cx('ml-auto flex items-center gap-1.5 rounded px-2 py-1 text-[0.88rem] md:ml-0', online ? 'text-[#a9dccb]' : slow ? 'bg-[#ffcf70] font-semibold text-ink' : 'text-[#dbe5e2]')}>{online || !slow ? <Wifi size={17} aria-hidden /> : <WifiOff size={17} aria-hidden />}<span className={online ? 'hidden xl:inline' : ''}>{online ? 'Connected' : slow ? 'Offline' : 'Connecting'}</span></span>
         <UserMenu onAccount={() => setAccount(true)} onHelp={() => show('help')} />

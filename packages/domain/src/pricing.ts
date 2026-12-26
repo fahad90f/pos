@@ -56,6 +56,7 @@ export function priceCart(view: View, cart: CartRec, o: { now: Date; locationId:
     if (!v.active || !p.active || p.draft) throw new AppError(409, 'ITEM_INACTIVE', `${v.sku} is not available for sale.`, { details: { lineId: l.lineId } });
     const unit = unitOf(view, p.unit);
     if (l.qty % unit.step !== 0) throw invalid(`lines.${i}.qty`, `${v.sku} is sold in steps of ${unit.step / 10 ** unit.scale} ${unit.label.toLowerCase()}.`);
+    if (l.box && (!p.boxQty || l.qty % p.boxQty !== 0)) throw invalid(`lines.${i}.qty`, p.boxQty ? `${v.sku} comes in boxes of ${p.boxQty / 10 ** unit.scale}.` : `${v.sku} is not sold by the box any more. Change this line to single pieces.`);
     let unitPrice = v.priceMinor; let source: QuoteLine['price']['source'] = v.priceSource; let detail = v.priceSource === 'EXPLICIT' ? 'Item price' : 'Base price plus surcharges';
     const listId = customer?.priceListId; const listName = settings.priceLists.find((x) => x.id === listId)?.name;
     if (listId && v.listPrices[listId] !== undefined) { unitPrice = v.listPrices[listId]!; source = 'LIST'; detail = `${listName ?? listId} price list`; }
@@ -80,7 +81,7 @@ export function priceCart(view: View, cart: CartRec, o: { now: Date; locationId:
       lineId: l.lineId, variantId: v.id, productId: p.id, sku: v.sku, productName: p.name, optionText: optionText(options), options, qty: l.qty, unit: p.unit, scale: unit.scale, unitPriceMinor: unitPrice,
       price: { source, detail, listMinor, version: v.version }, feeMinor: l.feeMinor, note: l.note, grossMinor: gross, promoDiscountMinor: promoOff, lineDiscountMinor: manual, orderDiscountMinor: 0, discountMinor: 0,
       promotionId: promo?.x.id ?? null, promotionName: promo?.x.name ?? null, taxMode: p.taxClass === 'EXEMPT' && tax.mode !== 'NONE' ? 'EXEMPT' : tax.mode, taxBps: p.taxClass === 'EXEMPT' ? 0 : tax.rateBps,
-      taxMinor: 0, netMinor: 0, totalMinor: 0, serials: l.serials, imageId: p.imageIds[0] ?? null, tracking: p.tracking,
+      taxMinor: 0, netMinor: 0, totalMinor: 0, serials: l.serials, imageId: p.imageIds[0] ?? null, tracking: p.tracking, ...(l.box ? { boxQty: p.boxQty! } : {}),
     };
   });
   if (coupon && !couponMatched) throw invalid('coupon', 'That coupon is not valid for this cart.');

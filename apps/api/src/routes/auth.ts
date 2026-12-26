@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError, ROLE_PERMISSIONS, can, cleanText, conflict, invalid, normKey, type Me, type PublicConfig, type ShiftBrief, type ShiftRec, type UserRec } from '@pos/contracts';
-import { SYSTEM, activeTax, newId, stamp, type State } from '@pos/domain';
+import { SYSTEM, activeTax, creditRules, newId, stamp, type State } from '@pos/domain';
 import { actorOf, checkPasswordStrength, hashSecret, newTotpSecret, totpStep, type SessionRec } from '../auth.ts';
 import { digestOf, type App } from '../app.ts';
 import { COOKIE, lockSession, type Ctx, type Router } from '../http.ts';
@@ -9,7 +9,7 @@ import { showSetupCode } from '../setup-code.ts';
 import { randomBytes } from 'node:crypto';
 
 export const shiftBrief = (s: ShiftRec): ShiftBrief => ({ id: s.id, number: s.number, status: s.status, operatorId: s.operatorId, operatorName: s.operatorName, openedAt: s.createdAt, openingMinor: s.openingMinor, registerId: s.registerId, registerName: s.registerName });
-export function publicConfig(s: State): PublicConfig { const x = s.settings!; return { store: x.store, storeCode: x.storeCode, currency: x.currency, timeZone: x.timeZone, receipt: x.receipt, discounts: x.discounts, returns: x.returns, shift: x.shift, scanner: x.scanner, shortcuts: x.shortcuts, units: x.units, priceLists: x.priceLists, expenseCategories: x.expenseCategories, idleLockMinutes: x.security.idleLockMinutes }; }
+export function publicConfig(s: State): PublicConfig { const x = s.settings!; return { store: x.store, storeCode: x.storeCode, currency: x.currency, timeZone: x.timeZone, receipt: x.receipt, discounts: x.discounts, returns: x.returns, shift: x.shift, scanner: x.scanner, shortcuts: x.shortcuts, units: x.units, priceLists: x.priceLists, expenseCategories: x.expenseCategories, credit: creditRules(s), idleLockMinutes: x.security.idleLockMinutes }; }
 /** Data that disappears when the host stops the server. */
 const isTrial = (app: App) => app.cfg.temporaryDisk && !app.db;
 export function meOf(app: App, u: UserRec, s: SessionRec, recentAuth: boolean): Me {
@@ -73,7 +73,7 @@ export function authRoutes(r: Router) {
       tx.put('sessions', { ...tx.must('sessions', c.session.id, 'Session'), registerId: id }); tx.audit('register.select', id ?? '', id ? tx.get('registers', id)!.name : 'none', { takeOver: c.body.takeOver });
     }); return me(c);
   });
-  r.post('/approvals', { summary: 'Admin approval for one exact action', body: z.object({ username: z.string().min(1).max(60), password: Password, code: z.string().max(30).optional(), action: z.enum(['DISCOUNT', 'PRICE_OVERRIDE', 'RETURN', 'SHIFT_VARIANCE', 'HANDOVER']), subject: z.string().min(1).max(300), reason: z.string().trim().min(3, 'Give a reason.').max(300) }) }, async (c) => { const a = await c.auth.approve(c.user, c.body, c.req.ip); return { id: a.id, action: a.action, approverName: a.approverName, expiresAt: new Date(a.expiresAt).toISOString() }; });
+  r.post('/approvals', { summary: 'Admin approval for one exact action', body: z.object({ username: z.string().min(1).max(60), password: Password, code: z.string().max(30).optional(), action: z.enum(['DISCOUNT', 'PRICE_OVERRIDE', 'RETURN', 'SHIFT_VARIANCE', 'HANDOVER', 'CREDIT_LIMIT']), subject: z.string().min(1).max(300), reason: z.string().trim().min(3, 'Give a reason.').max(300) }) }, async (c) => { const a = await c.auth.approve(c.user, c.body, c.req.ip); return { id: a.id, action: a.action, approverName: a.approverName, expiresAt: new Date(a.expiresAt).toISOString() }; });
 }
 export const checkZone = (z: string) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); } catch { throw invalid('timeZone', 'That time zone is not recognised.'); } };
 export const decimalsOf = (code: string) => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2; } catch { throw invalid('currency', 'That currency code is not recognised.'); } };

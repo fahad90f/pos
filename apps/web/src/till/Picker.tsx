@@ -7,7 +7,7 @@ import { Badge, Button, Dialog, Empty, Loaded, Swatch, cx } from '../ui/kit.tsx'
 import { qs } from '../lib/api.ts';
 
 /** Narrows a family of any size to one item without listing all of it. */
-export function VariantPicker({ productId, name, start = '', onPick, onClose }: { productId: string; name: string; start?: string; onPick: (v: VariantBrief) => void; onClose: () => void }) {
+export function VariantPicker({ productId, name, start = '', onPick, onClose }: { productId: string; name: string; start?: string; onPick: (v: VariantBrief, box?: boolean) => void; onClose: () => void }) {
   const [sel, setSel] = useState<[string, string][]>([]); const [text, setText] = useState(start); const q = useDebounced(text); const body = useRef<HTMLDivElement>(null);
   const state = useGet<PickerState>(`/products/${productId}/options${qs({ sel: sel.map((x) => x.join(':')).join(','), q, limit: 24 })}`, ['variants', 'balances', 'products']);
   const toggle = (a: string, v: string) => setSel((s) => (s.some((x) => x[0] === a && x[1] === v) ? s.filter((x) => x[0] !== a) : [...s.filter((x) => x[0] !== a), [a, v]]));
@@ -40,10 +40,10 @@ export function VariantPicker({ productId, name, start = '', onPick, onClose }: 
             </div>
             <div className="mt-5 border-t border-line pt-4" aria-live="polite">
               {one ? (
-                <div className="flex flex-wrap items-center gap-4 rounded-lg bg-page p-4"><div className="min-w-0 flex-1"><div className="font-semibold">{one.optionText || one.productName}</div><div className="code text-soft">{one.sku}</div><StockText v={one} /></div><div className="text-xl font-semibold tab-nums">{money(one.priceMinor)}</div><Button look="main" data-nav className="min-h-14 px-8 text-lg" disabled={one.available <= 0} onClick={() => onPick(one)}>{one.available <= 0 ? 'Sold out' : 'Add to cart'}</Button></div>
+                <div className="flex flex-wrap items-center gap-4 rounded-lg bg-page p-4"><div className="min-w-0 flex-1"><div className="font-semibold">{one.optionText || one.productName}</div><div className="code text-soft">{one.sku}</div><StockText v={one} /></div><div className="text-xl font-semibold tab-nums">{money(one.priceMinor)}</div><Button look="main" data-nav className="min-h-14 px-8 text-lg" disabled={one.available <= 0} onClick={() => onPick(one)}>{one.available <= 0 ? 'Sold out' : 'Add to cart'}</Button>{one.boxQty && one.available > 0 && <Button data-nav className="min-h-14" disabled={one.available < one.boxQty} onClick={() => onPick(one, true)}>Box of {qty(one.boxQty, one.scale)}</Button>}</div>
               ) : d.matches === 0 ? <Empty title="This combination is not made">Remove a choice to see what is available.</Empty> : (
                 <><p className="mb-2 text-soft">{plural(d.matches, 'item')} left{d.matches > d.variants.length ? `. Showing ${d.variants.length}; choose more options to narrow it down.` : '.'} The number on each option is how many of its items are in stock.</p>
-                  <ul className="divide-y divide-[#e8edeb] rounded-lg border border-line">{d.variants.map((v) => <li key={v.id} className="flex items-center gap-3 px-3 py-1.5"><div className="min-w-0 flex-1"><div className="font-medium">{v.optionText}</div><div className="flex flex-wrap items-baseline gap-x-3"><span className="code text-soft">{v.sku}</span><StockText v={v} /></div></div><span className="tab-nums">{money(v.priceMinor)}</span><Button data-nav small className="min-h-11" disabled={v.available <= 0} aria-label={`Add ${v.optionText}`} onClick={() => onPick(v)}>Add</Button></li>)}</ul></>
+                  <ul className="divide-y divide-[#e8edeb] rounded-lg border border-line">{d.variants.map((v) => <li key={v.id} className="flex items-center gap-3 px-3 py-1.5"><div className="min-w-0 flex-1"><div className="font-medium">{v.optionText}</div><div className="flex flex-wrap items-baseline gap-x-3"><span className="code text-soft">{v.sku}</span><StockText v={v} /></div></div><span className="tab-nums">{money(v.priceMinor)}</span><Button data-nav small className="min-h-11" disabled={v.available <= 0} aria-label={`Add ${v.optionText}`} onClick={() => onPick(v)}>Add</Button>{v.boxQty && <Button data-nav small className="min-h-11" disabled={v.available < v.boxQty} aria-label={`Add a box of ${v.optionText}`} onClick={() => onPick(v, true)}>Box ({qty(v.boxQty, v.scale)})</Button>}</li>)}</ul></>
               )}
             </div>
           </div>); }}</Loaded>
@@ -51,4 +51,4 @@ export function VariantPicker({ productId, name, start = '', onPick, onClose }: 
     </Dialog>
   );
 }
-export const StockText = ({ v }: { v: Pick<VariantBrief, 'available' | 'scale' | 'active' | 'unit'> }) => !v.active ? <Badge tone="warn">Not for sale</Badge> : v.available <= 0 ? <span className="font-medium text-bad">Sold out here</span> : <span className="text-soft tab-nums">{qty(v.available, v.scale)}{v.unit === 'piece' ? '' : ` ${v.unit}`} in stock</span>;
+export const StockText = ({ v }: { v: Pick<VariantBrief, 'available' | 'scale' | 'active' | 'unit' | 'boxQty'> }) => !v.active ? <Badge tone="warn">Not for sale</Badge> : v.available <= 0 ? <span className="font-medium text-bad">Sold out here</span> : <span className="text-soft tab-nums">{qty(v.available, v.scale)}{v.unit === 'piece' ? '' : ` ${v.unit}`} in stock{v.boxQty ? `, ${plural(Math.floor(v.available / v.boxQty), 'box', 'boxes')}` : ''}</span>;

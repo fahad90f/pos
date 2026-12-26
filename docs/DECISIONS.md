@@ -2,18 +2,26 @@
 
 Short notes on what was chosen and why.
 
-## Left out: payments
+## Payments: cash and khata
 
-The request ended with "No need for payment, skip for that, it's used only for me". This is how it was applied:
+The first request ended with "No need for payment, skip for that, it's used only for me". This is how it was applied:
 
-- **Every sale is settled in full** when Complete is pressed. There is no unpaid, part-paid or pending sale.
+- **Every sale is settled in full** when Complete is pressed, in cash or, since khata was asked for, partly or wholly on the customer's khata. There is no pending sale.
 - "Cash received" is optional. It works out the change and is printed on the receipt.
-- **All settled sales count as cash in the drawer.** If someone pays by card or bank transfer outside the app, record it as *Drop to safe* with a note, or the shift will show a shortage.
-- Not built: card, bank and wallet methods, split payment, payment gateways and their reconciliation, store credit, customer credit and collections, loyalty points, and payments to suppliers.
+- **Everything that is not on khata counts as cash in the drawer.** If someone pays by card or bank transfer outside the app, record it as *Drop to safe* with a note, or the shift will show a shortage.
+- Not built: card, bank and wallet methods, payment gateways and their reconciliation, store credit notes, loyalty points, and payments to suppliers.
 - Because nothing waits for a payment, stock is not reserved. The server checks stock at the moment the sale is saved, so the last unit can be sold only once.
 - No card numbers or banking details are asked for or stored anywhere.
 
-In the acceptance list, A12 does not apply, nor do the mixed-payment and credit parts of A24. In the financial examples, the one with an external payment does not apply.
+How khata works:
+
+- **It is off until the owner switches it on**, and needs a named customer. The usual limit starts at 0.
+- **The balance is the sum of the entries.** It is never typed in or stored on the customer, so it cannot drift. *Ledger reconciliation* checks it against the receipts.
+- **A payment is not a sale.** Revenue is counted once, when the goods leave.
+- **Payments settle the oldest bill first.** That decides which bills are late.
+- **Returns lower the khata first**, so nobody gets cash for goods they have not paid for.
+
+In the acceptance list, A12 does not apply, nor does the store-credit part of A24. In the financial examples, the one with an external payment does not apply.
 
 ## Other choices
 
@@ -29,6 +37,8 @@ In the acceptance list, A12 does not apply, nor do the mixed-payment and credit 
 | News on open pages | Your own server sends it at once. With a database, pages ask every ten seconds. | Vercel bills for as long as a connection is open, and pauses a free site that uses too much |
 | A sale without an answer | The till first settles the request on the server, then offers to send the sale again | On a slow connection the first request could still arrive after the second |
 | Received units that were rejected | Recorded on the delivery, never in stock | Only goods you accept have value |
+| Boxes | A box is a number of pieces, not an item of its own | One stock figure. Opening a box to sell one piece needs no extra step. |
+| New colors on an order | They become items when the order is saved, with no stock until the delivery is received | The order and the product use the same list, and stock still changes only when goods arrive |
 | Bundles | Selling a bundle takes its parts out of stock | Stock lives in one place only |
 | Deleting a customer | Personal details are removed, receipts stay | Sales history must add up |
 

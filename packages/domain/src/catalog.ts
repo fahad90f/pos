@@ -1,5 +1,5 @@
 import { cleanBarcode, cleanText, comboKeyOf, conflict, gtinValid, invalid, normKey, slugCode, type AttributeRec, type ProductRec, type VariantRec } from '@pos/contracts';
-import { balanceOf, extend, postStock, scaleOf } from './stock.ts';
+import { balanceOf, extend, postStock, scaleOf, unitOf } from './stock.ts';
 import { balanceId, type View } from './state.ts';
 import { newId, type Tx } from './tx.ts';
 
@@ -8,7 +8,8 @@ export interface VariantInput {
 }
 export interface ProductInput {
   code: string; name: string; description?: string; category?: string; brand?: string; attributes: { key: string; label?: string }[]; unit?: string; tracking?: ProductRec['tracking']; taxClass?: ProductRec['taxClass']; kind?: ProductRec['kind'];
-  basePriceMinor?: number; baseCostMinor?: number; favorite?: boolean; draft?: boolean;
+  basePriceMinor?: number; baseCostMinor?: number; favorite?: boolean; draft?: boolean; boxQty?: number | null;
+  /** What each option value adds to the product price, by option and label: {type: {Viscose: 10300}}. */ surcharges?: Record<string, Record<string, number>>;
 }
 
 export const attrKey = (s: string) => cleanText(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -85,6 +86,11 @@ export function autoSku(tx: Tx, product: ProductRec, options: Record<string, str
   return sku;
 }
 
+/** What one box holds must fit the way the product is sold. */
+function checkBox(tx: Tx, p: Pick<ProductRec, 'boxQty' | 'unit' | 'tracking'>) {
+  if (!p.boxQty) return; const u = unitOf(tx, p.unit); if (p.tracking === 'SERIAL') throw invalid('boxQty', 'Products with serial numbers are sold one by one, not by the box.');
+  if (p.boxQty % u.step !== 0 || p.boxQty <= u.step) throw invalid('boxQty', `A box must hold more than ${u.step / 10 ** u.scale} ${u.label.toLowerCase()}.`);
+}
 export function createProduct(tx: Tx, i: ProductInput): ProductRec {
   const code = cleanText(i.code); const name = cleanText(i.name);
   if (!code) throw invalid('code', 'Enter a product code.'); if (!name) throw invalid('name', 'Enter a product name.');
@@ -94,9 +100,11 @@ export function createProduct(tx: Tx, i: ProductInput): ProductRec {
   const attributeIds = i.attributes.map((a) => ensureAttribute(tx, a.key, a.label).id);
   if (new Set(attributeIds).size !== attributeIds.length) throw invalid('attributes', 'The same option is listed twice.');
   if (i.unit && !tx.state.settings!.units.some((u) => u.code === i.unit)) throw invalid('unit', 'Choose a unit from Settings.');
+  const surcharges: Record<string, number> = {}; for (const [key, map] of Object.entries(i.surcharges ?? {})) { const aid = attributeIds.find((id) => tx.get('attributes', id)!.key === attrKey(key)); if (!aid) throw invalid('surcharges', `This product does not use the option ${key}.`); for (const [label, amount] of Object.entries(map)) surcharges[ensureValue(tx, aid, label)] = amount; }
+  checkBox(tx, { boxQty: i.boxQty ?? null, unit: i.unit ?? 'piece', tracking: i.tracking ?? 'NONE' });
   return tx.put('products', {
     id: newId('p'), code, codeNorm, name, description: i.description ?? '', categoryId: ensureCategory(tx, i.category), brandId: ensureBrand(tx, i.brand), attributeIds, unit: i.unit ?? 'piece', tracking: i.tracking ?? 'NONE', taxClass: i.taxClass ?? 'STANDARD', kind: i.kind ?? 'STANDARD',
-    active: true, draft: i.draft ?? false, favorite: i.favorite ?? false, imageIds: [], basePriceMinor: i.basePriceMinor ?? 0, baseCostMinor: i.baseCostMinor ?? 0, surcharges: {}, ...tx.fresh(),
+    active: true, draft: i.draft ?? false, favorite: i.favorite ?? false, imageIds: [], basePriceMinor: i.basePriceMinor ?? 0, baseCostMinor: i.baseCostMinor ?? 0, surcharges, boxQty: i.boxQty ?? null, ...tx.fresh(),
   });
 }
 
@@ -193,7 +201,7 @@ export function renameSku(tx: Tx, id: string, sku: string, reason: string): Vari
   return tx.update('variants', v, { sku: next, skuNorm: normKey(next), retired: normKey(next) === v.skuNorm ? v.retired : [...v.retired.filter((r) => r !== `S:${normKey(next)}`), `S:${v.skuNorm}`] });
 }
 
-export interface ProductPatch { name?: string; description?: string; category?: string; brand?: string; active?: boolean; draft?: boolean; favorite?: boolean; taxClass?: ProductRec['taxClass']; tracking?: ProductRec['tracking']; unit?: string; kind?: ProductRec['kind']; basePriceMinor?: number; baseCostMinor?: number; surcharges?: Record<string, number>; imageIds?: string[]; expectedVersion?: number }
+export interface ProductPatch { name?: string; description?: string; category?: string; brand?: string; active?: boolean; draft?: boolean; favorite?: boolean; taxClass?: ProductRec['taxClass']; tracking?: ProductRec['tracking']; unit?: string; kind?: ProductRec['kind']; basePriceMinor?: number; baseCostMinor?: number; surcharges?: Record<string, number>; imageIds?: string[]; boxQty?: number | null; expectedVersion?: number }
 export function patchProduct(tx: Tx, id: string, i: ProductPatch): { product: ProductRec; repriced: { variantId: string; sku: string; before: number; after: number }[] } {
   const p = tx.must('products', id, 'Product');
   if (i.expectedVersion !== undefined && i.expectedVersion !== p.version) throw conflict('STALE', `${p.code} was changed by someone else. Reload to see the latest version.`, { version: p.version });
@@ -203,7 +211,7 @@ export function patchProduct(tx: Tx, id: string, i: ProductPatch): { product: Pr
   if (brand !== undefined) patch.brandId = ensureBrand(tx, brand);
   const vids = tx.state.variantsByProduct.get(id) ?? [];
   if ((patch.tracking && patch.tracking !== p.tracking) || (patch.unit && patch.unit !== p.unit)) for (const v of vids) if (tx.state.movementsByVariant.has(v)) throw conflict('HAS_HISTORY', 'Unit and tracking cannot change once the product has stock history.');
-  const product = tx.update('products', p, patch); const repriced = [];
+  checkBox(tx, { ...p, ...patch }); const product = tx.update('products', p, patch); const repriced = [];
   if (patch.basePriceMinor !== undefined || patch.surcharges) for (const vid of vids) {
     const v = tx.get('variants', vid)!; if (v.priceSource !== 'INHERITED') continue;
     const after = computedPrice(product, v.options); if (after === v.priceMinor) continue;

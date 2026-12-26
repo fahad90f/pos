@@ -15,7 +15,7 @@ type View = Report & { total: number; page: number; pageSize: number; from: stri
 interface Index { reports: { name: string; title: string; group: string; ranged: boolean }[]; options: { by: string; label: string }[] }
 const HELP: Record<string, string> = {
   sales: 'By day, hour, item, product, color, size, cashier, customer or register', receipts: 'Every receipt with its discount, tax and total', returns: 'What came back, why, and what was exchanged', discounts: 'Discounts, offers and prices changed by hand', tax: 'Taxable amounts and tax by rate', 'zero-sales': 'Items in stock that sold little or nothing',
-  'stock-value': 'Units and cost value of what you hold', movements: 'Every change to stock, with its document', reorder: 'What to order next and how much', expiry: 'Lots that expired or will soon', purchases: 'Deliveries, what was rejected and what it cost', shifts: 'Expected cash, counted cash and the difference', expenses: 'Recorded running costs', profit: 'Gross profit less recorded expenses', reconciliation: 'Checks receipts against drawer and stock records', imports: 'Files imported and what they changed',
+  'stock-value': 'Units and cost value of what you hold', movements: 'Every change to stock, with its document', reorder: 'What to order next and how much', expiry: 'Lots that expired or will soon', purchases: 'Deliveries, what was rejected and what it cost', shifts: 'Expected cash, counted cash and the difference', expenses: 'Recorded running costs', profit: 'Gross profit less recorded expenses', reconciliation: 'Checks receipts against drawer and stock records', imports: 'Files imported and what they changed', khata: 'Who owes the store, how much is late and since when', 'khata-entries': 'Every sale on khata, payment, return and correction',
 };
 const BY: [string, string][] = [['day', 'Day'], ['hour', 'Hour of the day'], ['sku', 'Item'], ['product', 'Product'], ['category', 'Category'], ['brand', 'Brand'], ['cashier', 'Cashier'], ['customer', 'Customer'], ['register', 'Register'], ['location', 'Location']];
 const LOCAL = new Set(['sales', 'receipts', 'returns', 'discounts', 'tax', 'zero-sales', 'stock-value', 'movements', 'reorder', 'purchases']);
@@ -23,7 +23,7 @@ const PEOPLE = new Set(['sales', 'receipts', 'returns', 'discounts', 'tax', 'shi
 
 export const show = (v: Row[string] | undefined, t: Column['type']): string => v === null || v === undefined || v === '' ? (t === 'pct' ? '–' : '') : t === 'money' ? money(Number(v)) : t === 'pct' ? `${v}%` : t === 'qty' || t === 'int' ? Number(v).toLocaleString('en', { maximumFractionDigits: 4 }) : t === 'time' ? dateTime(String(v)) : t === 'date' ? day(String(v)) : String(v);
 const right = (t: Column['type']) => ['money', 'qty', 'int', 'pct'].includes(t);
-const target = (r: Row, c: Column) => { const id = String(r.id ?? ''); if (!id) return null; return c.link === 'sale' ? `/admin/sales/${id}` : c.link === 'item' ? `/admin/items/${id}` : c.link === 'product' ? `/admin/products/${id}` : c.link === 'shift' ? `/admin/registers?shift=${id}` : null; };
+const target = (r: Row, c: Column) => { const id = String(r.id ?? ''); if (!id) return null; return c.link === 'sale' ? `/admin/sales/${id}` : c.link === 'item' ? `/admin/items/${id}` : c.link === 'product' ? `/admin/products/${id}` : c.link === 'shift' ? `/admin/registers?shift=${id}` : c.link === 'customer' ? `/admin/customers/${id}` : null; };
 
 export function ReportIndex() {
   const q = useGet<Index>('/reports');

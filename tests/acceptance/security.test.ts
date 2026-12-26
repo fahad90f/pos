@@ -10,7 +10,7 @@ describe('Access and approvals (A01, A23)', () => {
   }); afterAll(() => s.destroy());
 
   it('A01 denies a cashier every admin route, exports, cost and other locations', async () => {
-    const api = await a.ok(a.get('/openapi.json')); const open = new Set(['sell', 'hold', 'receipt.reprint', 'price.view', 'stock.view', 'promotion.apply', 'shift.own', 'customer.basic', 'public', 'signed-in']); let checked = 0;
+    const api = await a.ok(a.get('/openapi.json')); const open = new Set(['sell', 'hold', 'receipt.reprint', 'price.view', 'stock.view', 'promotion.apply', 'shift.own', 'customer.basic', 'credit.use', 'public', 'signed-in']); let checked = 0;
     for (const [p, ops] of Object.entries<any>(api.paths)) for (const [method, op] of Object.entries<any>(ops)) { if (open.has(op['x-permission'])) continue; const r = await c.call(method.toUpperCase(), p.replace('/api/v1', '').replace(/\{\w+\}/g, 'x'), method === 'get' || method === 'delete' ? undefined : {}, { key: uid() }); expect([p, method, r.status, r.code]).toEqual([p, method, 403, 'FORBIDDEN']); checked++; } expect(checked).toBeGreaterThan(90);
     const loc = (await a.ok(a.get('/locations'))).locations.find((x: any) => x.code === 'TWO').id; expect((await c.get(`/catalog/search?locationId=${loc}`)).status).toBe(403);
     const seen = JSON.stringify([m, (await c.get('/catalog/search?q=tee')).body, (await c.get(`/products/${m.productId}/options`)).body, (await c.ok(c.quote(c.cart([{ variantId: m.id }])))), (await c.sell(c.cart([{ variantId: m.id }]), shift.id)).body]); expect(seen).not.toMatch(/cost|margin|supplier/i);

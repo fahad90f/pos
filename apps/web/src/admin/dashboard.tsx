@@ -14,7 +14,7 @@ const compact = (v: number) => new Intl.NumberFormat('en', { notation: 'compact'
 const average = (t: DashTotals) => (t.tickets ? cash(Math.round((t.net + t.returns) / t.tickets)) : '–');
 
 export function Dashboard() {
-  const { get, set } = useFilters(); const loc = get('locationId'); const q = useGet<DashboardView>(`/dashboard${loc ? `?locationId=${loc}` : ''}`, ['sales', 'returns', 'balances', 'shifts', 'products', 'variants', 'audit', 'expenses']); const nav = useNavigate(); const at = loc ? `&locationId=${loc}` : '';
+  const { get, set } = useFilters(); const loc = get('locationId'); const q = useGet<DashboardView>(`/dashboard${loc ? `?locationId=${loc}` : ''}`, ['sales', 'returns', 'balances', 'shifts', 'products', 'variants', 'audit', 'expenses', 'receivables']); const nav = useNavigate(); const at = loc ? `&locationId=${loc}` : '';
   return (
     <Page title="Dashboard" sub={q.data && day(q.data.today)} actions={<LocationSelect value={loc} onChange={(v) => set({ locationId: v })} />}>
       <Loaded q={q}>{(d) => { const t = `from=${d.today}&to=${d.today}${at}`; return (
@@ -30,6 +30,7 @@ export function Dashboard() {
             <Stat label="Low stock" value={count(d.low)} note="At or below the reorder level" to={`/admin/products?view=items&stock=low${at}`} tone={d.low ? 'warn' : undefined} />
             <Stat label="Sold out" value={count(d.out)} note="Active items with nothing to sell" to={`/admin/products?view=items&stock=out${at}`} />
             <Stat label="Open shifts" value={count(d.openShifts.length)} note={d.openShifts[0] ? d.openShifts.map((s) => s.register).join(', ') : 'No register is open'} to="/admin/registers?status=OPEN" />
+            {d.khata && <Stat label="Owed on khata" value={cash(d.khata.owedMinor)} note={d.khata.overdueMinor ? `${cash(d.khata.overdueMinor)} is late` : plural(d.khata.owing, 'customer')} to="/admin/khata" tone={d.khata.overdueMinor ? 'warn' : undefined} />}
             <Stat label="Stock at cost" value={cash(d.stockValue)} note="Sellable units" to={`/admin/reports/stock-value${loc ? `?locationId=${loc}` : ''}`} />
             <Stat label="Last backup" value={d.backup.at ? timeOnly(d.backup.at) : 'None'} note={d.backup.at ? dateTime(d.backup.at) : 'Make one in Backups'} to="/admin/backups" tone={d.backup.ok && d.backup.at ? undefined : 'warn'} />
           </div>

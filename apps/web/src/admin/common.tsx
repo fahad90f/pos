@@ -138,7 +138,8 @@ export function Keep<T extends { version: number }>({ value, children }: { value
   return (
     <div className="space-y-4">
       {late && touched && <Notice tone="warn" title="Someone else changed this while you were editing" actions={<Button small onClick={() => { setOld(value); setTouched(false); }}>Load the new version</Button>}>Your text is still here. Load the new version, then make your change again, so nothing of theirs is lost.</Notice>}
-      <div key={shown.version} onInputCapture={touch} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('button')) touch(); }}>{children(shown, () => setTouched(false))}</div>
+      {/* Not in the capture phase: that draws the form again before the field has stored the key, and the key is lost. */}
+      <div key={shown.version} onInput={touch} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('button')) touch(); }}>{children(shown, () => setTouched(false))}</div>
     </div>
   );
 }

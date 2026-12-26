@@ -9,20 +9,25 @@ import { Button, Dialog, ErrorNote, cx, toast } from '../ui/kit.tsx';
 
 /** Rows typed or pasted by hand. Everything stays text until it is saved, so a mistake never erases what was typed. */
 export type ListRow = Record<string, string>;
-const FIXED: [string, string, boolean][] = [['sku', 'SKU', false], ['barcode', 'Barcode', false], ['price', 'Price', true], ['cost', 'Cost', true], ['opening', 'Opening stock', true], ['reorder', 'Reorder at', true]];
+export type Col = [key: string, label: string, numeric: boolean, empty?: string];
+const FIXED: Col[] = [['sku', 'SKU', false], ['barcode', 'Barcode', false], ['price', 'Price', true], ['cost', 'Cost', true], ['opening', 'Opening stock', true], ['reorder', 'Reorder at', true]];
 /** As many as one request may add. */
 export const LIST_MAX = 1000;
 /** Column names as people write them in a spreadsheet, so a pasted heading finds its column. */
-const heading = (h: string) => { const t = h.trim().toLowerCase().replace(/[\s_]+/g, ' ').replace(/colour/g, 'color'); return ({ stock: 'opening stock', qty: 'opening stock', quantity: 'opening stock', 'opening qty': 'opening stock', 'sale price': 'price', 'selling price': 'price' } as Record<string, string>)[t] ?? t; };
+const heading = (h: string) => { const t = h.trim().toLowerCase().replace(/[\s_]+/g, ' ').replace(/colour/g, 'color'); return ({ stock: 'opening stock', qty: 'opening stock', quantity: 'opening stock', boxes: 'opening stock', 'opening qty': 'opening stock', 'sale price': 'price', 'selling price': 'price' } as Record<string, string>)[t] ?? t; };
 export const blank = (n = 5): ListRow[] => Array.from({ length: n }, () => ({}));
-const used = (r: ListRow) => Object.values(r).some((v) => v.trim());
+export const used = (r: ListRow) => Object.values(r).some((v) => v.trim());
 
 export interface VariantIn { sku?: string; barcodes: { code: string; type: 'INTERNAL' }[]; options: Record<string, string>; priceMinor: number | null; costMinor: number | null; openingQty: number; reorderLevel: number }
-/** Checks the list and builds the request. Problems are keyed "row:column". */
-export function readList(rows: ListRow[], dims: { key: string; label: string }[], scale: number): { variants: VariantIn[]; at: number[]; bad: Map<string, string> } {
+/** Checks the list and builds the request. Problems are keyed "row:column". A row without a type is added once in each of `types`. */
+export function readList(rows: ListRow[], dims: { key: string; label: string }[], scale: number, types: string[] = []): { variants: VariantIn[]; at: number[]; bad: Map<string, string> } {
   const bad = new Map<string, string>(); const variants: VariantIn[] = []; const at: number[] = []; const seen = new Map<string, number>();
   const num = (r: ListRow, i: number, k: string, s: number) => { const t = r[k]?.trim() ?? ''; if (!t) return null; const x = parseDecimal(t, s); if (!x.ok || x.value < 0) { bad.set(`${i}:${k}`, x.ok ? 'This cannot be negative.' : `This ${x.reason}.`); return null; } return x.value; };
-  rows.forEach((r, i) => {
+  const each = rows.flatMap((r, i): [ListRow, number][] => {
+    if (!types.length || !used(r) || r['o:type']?.trim()) return [[r, i]]; if (types.length > 1 && (r.sku?.trim() || r.barcode?.trim())) bad.set(`${i}:o:type`, 'Enter the type, because this row has its own code.');
+    return types.map((t) => [{ ...r, 'o:type': t }, i]);
+  });
+  each.forEach(([r, i]) => {
     if (!used(r)) return; const options: Record<string, string> = {}; for (const d of dims) { const v = r[`o:${d.key}`]?.trim() ?? ''; if (v) options[d.key] = v; else bad.set(`${i}:o:${d.key}`, `Enter the ${d.label.toLowerCase()}.`); }
     const combo = dims.map((d) => (options[d.key] ?? '').toLowerCase()).join('|'); if (dims.length && Object.keys(options).length === dims.length) { const first = seen.get(combo); if (first !== undefined) bad.set(`${i}:o:${dims[0]!.key}`, `Same options as row ${first + 1}.`); else seen.set(combo, i); }
     const sku = r.sku?.trim(); const code = r.barcode?.trim(); variants.push({ ...(sku ? { sku } : {}), barcodes: code ? [{ code, type: 'INTERNAL' }] : [], options, priceMinor: num(r, i, 'price', decimals()), costMinor: num(r, i, 'cost', decimals()), openingQty: num(r, i, 'opening', scale) ?? 0, reorderLevel: num(r, i, 'reorder', scale) ?? 0 }); at.push(i);
@@ -32,15 +37,14 @@ export function readList(rows: ListRow[], dims: { key: string; label: string }[]
 /** Server messages such as "variants.3.sku" go back to the row the person sees. */
 export const place = (issues: FieldIssue[], at: number[], dims: { key: string }[]) => new Map(issues.flatMap((f) => { const m = /^variants\.(\d+)(?:\.(\w+)(?:\.(\w+))?)?/.exec(f.path); if (!m) return []; const k = m[2] === 'options' ? `o:${m[3] ?? dims[0]?.key}` : ({ barcodes: 'barcode', priceMinor: 'price', costMinor: 'cost', openingQty: 'opening', reorderLevel: 'reorder' }[m[2] ?? ''] ?? 'sku'); return [[`${at[Number(m[1])]}:${k}`, f.message] as [string, string]]; }));
 
-type Col = [key: string, label: string, numeric: boolean];
 const bare: ReadonlyMap<string, string> = new Map();
 /** One row. It is drawn again only when its own text or its own problems change, so a long list stays quick to type in. */
 const Row = memo(function Row({ i, row, cols, bad, onCell, onPaste, onRemove }: { i: number; row: ListRow; cols: Col[]; bad: ReadonlyMap<string, string>; onCell: (i: number, k: string, v: string) => void; onPaste: (e: ClipboardEvent, i: number, c: number) => void; onRemove: (i: number) => void }) {
-  return <tr className="border-t border-line"><td className="text-center text-[0.86rem] text-soft tab-nums">{i + 1}</td>{cols.map(([k, l, n], c) => { const why = bad.get(`${i}:${k}`); return <td key={k} className="border-l border-line p-0"><input aria-label={`${l}, row ${i + 1}`} aria-invalid={!!why} title={why} className={cx('h-11 w-full min-w-28 bg-transparent px-2 focus-visible:outline-offset-[-3px]', n && 'num', why && 'bg-bad-wash text-bad')} inputMode={n ? 'decimal' : undefined} autoComplete="off" value={row[k] ?? ''} placeholder={k === 'sku' ? 'Made for you' : k === 'price' || k === 'cost' ? 'Product' : ''} onPaste={(e) => onPaste(e, i, c)} onChange={(e) => onCell(i, k, e.target.value)} />{why && <p className="px-2 pb-1 text-[0.85rem] text-bad">{why}</p>}</td>; })}<td><Button look="quiet" small aria-label={`Remove row ${i + 1}`} icon={<Trash2 size={17} aria-hidden />} onClick={() => onRemove(i)} /></td></tr>;
+  return <tr className="border-t border-line"><td className="text-center text-[0.86rem] text-soft tab-nums">{i + 1}</td>{cols.map(([k, l, n, empty], c) => { const why = bad.get(`${i}:${k}`); return <td key={k} className="border-l border-line p-0"><input aria-label={`${l}, row ${i + 1}`} aria-invalid={!!why} title={why} className={cx('h-11 w-full min-w-28 bg-transparent px-2 focus-visible:outline-offset-[-3px]', n && 'num', why && 'bg-bad-wash text-bad')} inputMode={n ? 'decimal' : undefined} autoComplete="off" value={row[k] ?? ''} placeholder={empty ?? (k === 'sku' ? 'Made for you' : k === 'price' || k === 'cost' ? 'Product' : '')} onPaste={(e) => onPaste(e, i, c)} onChange={(e) => onCell(i, k, e.target.value)} />{why && <p className="px-2 pb-1 text-[0.85rem] text-bad">{why}</p>}</td>; })}<td><Button look="quiet" small aria-label={`Remove row ${i + 1}`} icon={<Trash2 size={17} aria-hidden />} onClick={() => onRemove(i)} /></td></tr>;
 });
-export function ListEditor({ rows, onChange, dims, bad }: { rows: ListRow[]; onChange: (r: ListRow[]) => void; dims: { key: string; label: string }[]; bad: ReadonlyMap<string, string> }) {
+export function ListEditor({ rows, onChange, dims, bad, fixed = FIXED }: { rows: ListRow[]; onChange: (r: ListRow[]) => void; dims: { key: string; label: string }[]; bad: ReadonlyMap<string, string>; /** The columns after the options. */ fixed?: Col[] }) {
   const shape = JSON.stringify(dims.map((d) => [d.key, d.label])); const [note, setNote] = useState('');
-  const cols = useMemo((): Col[] => [...(JSON.parse(shape) as [string, string][]).map(([k, l]): Col => [`o:${k}`, l, false]), ...FIXED], [shape]);
+  const cols = useMemo((): Col[] => [...(JSON.parse(shape) as [string, string][]).map(([k, l]): Col => [`o:${k}`, l, false]), ...fixed], [shape, fixed]);
   const now = useRef({ rows, onChange, cols }); useLayoutEffect(() => { now.current = { rows, onChange, cols }; });
   const onCell = useCallback((i: number, k: string, v: string) => now.current.onChange(now.current.rows.map((x, j) => (j === i ? { ...x, [k]: v } : x))), []);
   const onRemove = useCallback((i: number) => { const r = now.current.rows; now.current.onChange(r.length > 1 ? r.filter((_, j) => j !== i) : [{}]); }, []);

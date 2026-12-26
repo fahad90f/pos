@@ -20,7 +20,7 @@ export function resolveCode(s: State, raw: string): VariantRec | null {
 }
 export function brief(s: State, vid: string, loc: string): VariantBrief {
   const v = s.get('variants', vid)!; const p = s.get('products', v.productId)!; const o = optionsOf(s, vid); const u = unitOf(s, p.unit);
-  return { id: vid, productId: p.id, productName: p.name, sku: v.sku, barcode: v.barcodes[0]?.code ?? null, optionText: optionText(o), options: Object.fromEntries(o.map((x) => [x.key, x.value])), priceMinor: v.priceMinor, available: availableOf(s, vid, loc), active: v.active && p.active && !p.draft, imageId: p.imageIds[0] ?? null, unit: p.unit, scale: u.scale, step: u.step, tracking: p.tracking, bundle: v.components.length > 0 };
+  return { id: vid, productId: p.id, productName: p.name, sku: v.sku, barcode: v.barcodes[0]?.code ?? null, optionText: optionText(o), options: Object.fromEntries(o.map((x) => [x.key, x.value])), priceMinor: v.priceMinor, available: availableOf(s, vid, loc), active: v.active && p.active && !p.draft, imageId: p.imageIds[0] ?? null, unit: p.unit, scale: u.scale, step: u.step, tracking: p.tracking, bundle: v.components.length > 0, boxQty: p.boxQty ?? null };
 }
 export function searchCatalog(s: State, i: { q: string; loc: string; categoryId?: string; favorites?: boolean; page: number; pageSize: number }): { items: CatalogCard[]; total: number; page: number; pageSize: number } {
   const tokens = tokensOf(i.q); const exact = i.q.trim() ? resolveCode(s, i.q) : null; const hits: { id: string; rank: number; matched: string[] | null }[] = [];

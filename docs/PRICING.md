@@ -18,6 +18,7 @@ Money is counted in whole paisa from start to finish. Nothing is added up in flo
 - Offers start and end at exact times in the store's time zone. The end time itself is already outside the offer.
 - An offer and a manual discount do not add up. The customer gets whichever is larger. **Settings, Selling** can allow both.
 - An item without a price is never sold as free. It needs an admin.
+- A **box** is only a way to count. Twelve pieces cost the same as one box of twelve, and the quantity price looks at the pieces.
 
 ## Discount limits
 

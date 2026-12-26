@@ -7,7 +7,7 @@ import { useSession } from '../lib/session.tsx';
 import { Field } from '../ui/fields.tsx';
 import { Button, Dialog, ErrorNote } from '../ui/kit.tsx';
 
-export interface ApprovalAsk { action: 'DISCOUNT' | 'PRICE_OVERRIDE' | 'RETURN' | 'SHIFT_VARIANCE' | 'HANDOVER'; subject: string; what: ReactNode; amountMinor?: number; reason?: string }
+export interface ApprovalAsk { action: 'DISCOUNT' | 'PRICE_OVERRIDE' | 'RETURN' | 'SHIFT_VARIANCE' | 'HANDOVER' | 'CREDIT_LIMIT'; subject: string; what: ReactNode; amountMinor?: number; reason?: string }
 const Ctx = createContext<(a: ApprovalAsk) => Promise<string | null>>(async () => null);
 /** Asks an admin to sign in for one exact action. The cashier stays signed in throughout. */
 export const useApproval = () => useContext(Ctx);

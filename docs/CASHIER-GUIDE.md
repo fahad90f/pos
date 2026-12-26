@@ -11,9 +11,10 @@
 
 1. Scan the item. Scan it again for a second one, or press `F4` and type the quantity.
 2. No barcode? Press `F2` and type a few words, such as *tee black m*. Then pick the options. An option you cannot choose does not exist; "sold out" means it exists but there is none left.
-3. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
-4. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
-5. Print, then press `Enter` for the next customer.
+3. Some goods come in boxes. Choose **Box** before you add them, or on the line in the cart, and the till counts the pieces.
+4. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
+5. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
+6. Print, then press `Enter` for the next customer.
 
 ![Payment: amount due, cash received and change](images/payment.png)
 
@@ -25,6 +26,14 @@
 | `F8` | Hold the cart, or see held carts |
 | `F9` | Pay |
 | `Esc` | Close a window |
+
+## Khata: take now, pay later
+
+1. Choose the customer with `F6`. The cart shows what they already owe.
+2. Press **Pay**, then **Khata**. Type what they pay now, or nothing. The rest goes on their khata.
+3. Above their limit the till asks for an admin, who approves it on your screen.
+
+**When they come to pay**, open **Khata**, find the name and press **Receive**. Put the cash in the drawer and give them the slip. This is not a sale, so do not scan anything.
 
 ## Other things on the till
 
@@ -38,7 +47,7 @@
 
 1. Open **Receipts** and scan the code on the receipt, or search by number, item, date or customer.
 2. Press **Return or exchange**, choose what came back and its condition: *Back on sale*, *Damaged* or *Needs checking*. Give the reason.
-3. **Return and give back cash**, or **Exchange for other items** and scan the new ones. The till shows only the difference to collect or give back.
+3. **Return and give back cash**, or **Exchange for other items** and scan the new ones. The till shows only the difference to collect or give back. If the sale was on khata, their khata goes down first.
 4. An admin approves it on your screen.
 
 ## Cash in and out of the drawer

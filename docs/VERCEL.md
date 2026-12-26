@@ -109,6 +109,6 @@ npx vercel dev --local
 | | |
 | --- | --- |
 | **Tested** | All server and browser checks on a store in a database that stands in for Turso. A short trial on a real Turso database: setup, an import of 10,000 items, two copies of the server selling the last unit at once, a photo, a backup, a restore and a sudden stop. The container built from `Dockerfile.vercel`, stopped and started again on the same database. |
-| **Not tested** | **Nothing has been deployed to Vercel yet.** `vercel build` for `api` needs a Vercel account. How long a start takes there, and what a month costs, will show only after the first deployment. |
+| **Not tested** | These checks did not run against a deployment on Vercel. How long a start takes there and what a month costs is shown in the Vercel dashboard. |
 
 The figures are in the [test report](TEST-REPORT.md).

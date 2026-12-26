@@ -1,4 +1,4 @@
-import { TABLES, normKey, type BalanceRec, type ProductRec, type Rec, type TableName, type VariantRec } from '@pos/contracts';
+import { TABLES, normKey, type BalanceRec, type ProductRec, type Rec, type ReceivableRec, type TableName, type VariantRec } from '@pos/contracts';
 import { stamp } from './time.ts';
 import { WordIndex, hasWord, spreadWords } from './words.ts';
 
@@ -47,6 +47,12 @@ export class State implements View {
   saleByNumber = new Map<string, string>();
   saleByLookup = new Map<string, string>();
   salesByCustomer = new Map<string, string[]>();
+  /** Customer -> those merged straight into them. */
+  mergedFrom = new Map<string, string[]>();
+  creditByCustomer = new Map<string, string[]>();
+  creditByShift = new Map<string, string[]>();
+  /** Sum of the khata entries under each customer record. */
+  creditTotals = new Map<string, number>();
   returnsBySale = new Map<string, string[]>();
   printsByDoc = new Map<string, number>();
   drawerByShift = new Map<string, string[]>();
@@ -138,6 +144,8 @@ export class State implements View {
         break;
       }
       case 'returns': { const r = next as Rec<'returns'>; this.addDate(r.businessDate); push(this.returnsByDate, r.businessDate, id); push(this.returnsBySale, r.saleId, id); break; }
+      case 'customers': { const c = next as Rec<'customers'>; if (c.mergedInto && (prev as Rec<'customers'> | undefined)?.mergedInto !== c.mergedInto) push(this.mergedFrom, c.mergedInto, id); break; }
+      case 'receivables': { const e = next as ReceivableRec; push(this.creditByCustomer, e.customerId, id); this.creditTotals.set(e.customerId, (this.creditTotals.get(e.customerId) ?? 0) + e.amountMinor); if (e.shiftId) push(this.creditByShift, e.shiftId, id); break; }
       case 'prints': { const p = next as Rec<'prints'>; this.printsByDoc.set(p.docId, p.n); break; }
       case 'drawer': push(this.drawerByShift, (next as Rec<'drawer'>).shiftId, id); break;
       case 'shifts': {

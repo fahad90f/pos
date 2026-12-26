@@ -99,6 +99,7 @@ One record with the store details, receipt, tax, discount, return, shift, scanne
 | `units` | list of { code, label, scale, step } |  |
 | `backups` | { intervalHours, keep } |  |
 | `expenseCategories` | list of string |  |
+| `credit` | { enabled, limitMinor, dueDays } |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
 | `updatedAt` | string | Last change (UTC) |
@@ -236,6 +237,7 @@ Product families. `code` is the parent code in the import file.
 | `basePriceMinor` | integer | Money in minor units (paisa) |
 | `baseCostMinor` | integer | Money in minor units (paisa) |
 | `surcharges` | map |  |
+| `boxQty` | integer or empty |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
 | `updatedAt` | string | Last change (UTC) |
@@ -376,7 +378,7 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `shiftId` | string | Refers to the shift |
 | `customerId` | string or null | Refers to the customer |
 | `customerName` | string or null | Name of the customer at that moment |
-| `lines` | list of { id, variantId, productId, sku, productName, optionText, options, categoryId, brandId, categoryName, brandName, qty, unit, scale, unitPriceMinor, price, feeMinor, note, grossMinor, promoDiscountMinor, lineDiscountMinor, orderDiscountMinor, discountMinor, promotionId, promotionName, taxMode, taxBps, taxMinor, netMinor, totalMinor, costMinor, serials, lots, components } | Its items |
+| `lines` | list of { id, variantId, productId, sku, productName, optionText, options, categoryId, brandId, categoryName, brandName, qty, unit, scale, unitPriceMinor, price, feeMinor, note, grossMinor, promoDiscountMinor, lineDiscountMinor, orderDiscountMinor, discountMinor, promotionId, promotionName, taxMode, taxBps, taxMinor, netMinor, totalMinor, costMinor, serials, lots, components, boxQty } | Its items |
 | `totals` | { grossMinor, discountMinor, netMinor, taxMinor, totalMinor } | Gross, discount, net, tax and total |
 | `cashReceivedMinor` | integer or empty | Money in minor units (paisa) |
 | `changeMinor` | integer | Money in minor units (paisa) |
@@ -386,6 +388,7 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `storeSnapshot` | { name, address, phone, email, logoMediaId, registrationFields, returnPolicy, footer, currency, decimals, taxName } |  |
 | `approvals` | list of { id, action, approverId, approverName, reason } | Admin approvals used |
 | `overrideReason` | string or null |  |
+| `credit` | { amountMinor, beforeMinor, dueOn } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -411,6 +414,7 @@ Return notes linked to the lines of the original sale. **Never changed or remove
 | `exchangeId` | string or null | Refers to the exchange |
 | `approvals` | list of { id, action, approverId, approverName, reason } | Admin approvals used |
 | `customerId` | string or null | Refers to the customer |
+| `credit` | { amountMinor, beforeMinor } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -419,7 +423,7 @@ Return notes linked to the lines of the original sale. **Never changed or remove
 
 ### exchanges
 
-Links a return and its replacement sale. Only the difference moves cash. **Never changed or removed once written.**
+Links a return and its replacement sale. Only the difference is settled, through the drawer or the khata. **Never changed or removed once written.**
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -430,6 +434,7 @@ Links a return and its replacement sale. Only the difference moves cash. **Never
 | `returnTotalMinor` | integer | Money in minor units (paisa) |
 | `newTotalMinor` | integer | Money in minor units (paisa) |
 | `differenceMinor` | integer | Money in minor units (paisa) |
+| `creditMinor` | integer | Money in minor units (paisa) |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -510,7 +515,7 @@ Every change of drawer cash. Expected cash is their sum. **Never changed or remo
 | --- | --- | --- |
 | `id` | string | Permanent ID |
 | `shiftId` | string | Refers to the shift |
-| `type` | `OPENING`, `SALE`, `REFUND`, `EXCHANGE`, `PAID_IN`, `PAID_OUT`, `DROP`, `EXPENSE` |  |
+| `type` | `OPENING`, `SALE`, `REFUND`, `EXCHANGE`, `PAID_IN`, `PAID_OUT`, `DROP`, `EXPENSE`, `COLLECTION` |  |
 | `amountMinor` | integer | Money in minor units (paisa) |
 | `docId` | string or null | The document that caused it |
 | `docNo` | string | The document that caused it |
@@ -560,9 +565,36 @@ Customer records. Anonymizing keeps receipts and removes personal details.
 | `marketingConsent` | boolean |  |
 | `active` | boolean | Off hides it without deleting history |
 | `mergedInto` | string or null |  |
+| `creditLimitMinor` | integer or empty | Money in minor units (paisa) |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
 | `updatedAt` | string | Last change (UTC) |
+
+### receivables
+
+The khata: every change to what a customer owes, with the document it came from. A balance is their sum. Corrected with a linked reversal, never edited. **Never changed or removed once written.**
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Permanent ID |
+| `number` | string | Number people see on paper |
+| `customerId` | string | Refers to the customer |
+| `type` | `OPENING`, `SALE`, `RETURN`, `PAYMENT`, `ADJUST` |  |
+| `amountMinor` | integer | Money in minor units (paisa) |
+| `beforeMinor` | integer | Money in minor units (paisa) |
+| `docType` | `SALE`, `RETURN`, `KHATA` | The document that caused it |
+| `docId` | string | The document that caused it |
+| `saleId` | string or null | Refers to the sale |
+| `dueOn` | string or empty |  |
+| `receivedIn` | `DRAWER`, `OTHER` or empty |  |
+| `shiftId` | string or null | Refers to the shift |
+| `reason` | string | Why, as typed by the person |
+| `reversalOf` | string or null |  |
+| `at` | string | When it was posted (UTC) |
+| `businessDate` | string | Trading day in the store’s time zone |
+| `offset` | string | UTC offset of the store at that moment |
+| `actorId` | string | Who did it |
+| `actorName` | string | Their name at that moment |
 
 ### suppliers
 

@@ -12,7 +12,7 @@ import { Table } from '../ui/table.tsx';
 import { Keep, Page, useFilters, useLookups } from './common.tsx';
 
 type All = SettingsRec & { activeTax: TaxVersionRec | null; posted: boolean; today: string };
-const TABS: [string, string][] = [['store', 'Store'], ['tax', 'Tax'], ['receipt', 'Receipts'], ['selling', 'Selling'], ['drawer', 'Drawer'], ['scanner', 'Scanner'], ['catalog', 'Catalog'], ['security', 'Security'], ['backups', 'Backups']];
+const TABS: [string, string][] = [['store', 'Store'], ['tax', 'Tax'], ['receipt', 'Receipts'], ['selling', 'Selling'], ['khata', 'Khata'], ['drawer', 'Drawer'], ['scanner', 'Scanner'], ['catalog', 'Catalog'], ['security', 'Security'], ['backups', 'Backups']];
 const int = (min: number, max: number) => z.number({ error: 'Enter a number.' }).int().min(min).max(max);
 
 export function SettingsPage() {
@@ -49,6 +49,12 @@ function Section({ tab, s, save }: { tab: string; s: All; save: (patch: object) 
       <h2>Discounts</h2><Two><Amount name="cashierMaxBps" kind="percent" label="Cashier limit, percent" hint="Above this an admin approves the discount." /><Amount name="maxCombinedBps" kind="percent" label="Highest total discount, percent" hint="Nobody can go above this on one line." /></Two><Tick name="stackManualOnPromotion" label="Allow a manual discount on top of an offer" hint="Off: the customer gets whichever is larger." />
       <h2 className="border-t border-line pt-4">Returns</h2><Amount name="windowDays" kind="qty" label="Days to return" className="max-w-60" /><Tick name="requireApproval" label="An admin approves every return taken by a cashier" hint="Returns after the period always need an admin." />
       <h2 className="border-t border-line pt-4">Extra price lists</h2><Text name="priceLists" label="One name per line" area hint="For example Wholesale. Set the prices on each item or with a bulk change, then give a customer that list. Renaming a list starts a new one." />
+    </Form>);
+  if (tab === 'khata') return (
+    <Form schema={z.object({ enabled: z.boolean(), limitMinor: z.number({ error: 'Enter an amount.' }).min(0), dueDays: int(0, 365) })} submit="Save khata settings" defaults={s.credit ?? { enabled: false, limitMinor: 0, dueDays: 30 }} onSubmit={(credit) => save({ credit })}>
+      <p className="text-soft">Khata lets a customer take goods now and pay later. Every rupee owed is kept under their name.</p>
+      <Tick name="enabled" label="Sell on khata" hint="Off: no new khata sales. What customers already owe stays, and you can still receive payments under Khata." />
+      <Two><Amount name="limitMinor" label="Usual limit for one customer" hint="Above this an admin has to approve. You can give a customer their own limit on their page." /><Amount name="dueDays" kind="qty" label="Days to pay" hint="After this many days a bill counts as late." /></Two>
     </Form>);
   if (tab === 'drawer') return (
     <Form schema={z.object({ varianceApprovalMinor: z.number({ error: 'Enter an amount.' }).min(0), denominations: z.string(), expenseCategories: z.string() })} submit="Save" defaults={{ varianceApprovalMinor: s.shift.varianceApprovalMinor, denominations: s.shift.denominations.map((d) => money(d).replace(/\.00$/, '').replace(/,/g, '')).join('\n'), expenseCategories: s.expenseCategories.join('\n') }}

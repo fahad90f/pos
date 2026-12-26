@@ -9,17 +9,18 @@ import { useAction, useGet, useOnce } from '../lib/query.ts';
 import { DecimalInput, Field, MoneyInput } from '../ui/fields.tsx';
 import { Badge, Button, Dialog, Empty, ErrorNote, Loaded, Notice, Tabs, ask, toast } from '../ui/kit.tsx';
 import { Pager, Table } from '../ui/table.tsx';
+import { ByProduct } from './quantities.tsx';
 import { ItemSearch, LocationSelect, Menu, MenuItem, Page, SearchBox, Select, Stat, download, named, useFilters, useHome, useLookups } from './common.tsx';
 
 export type StockState = 'sellable' | 'damaged' | 'quarantine';
 export const STATES: [StockState, string][] = [['sellable', 'Sellable'], ['damaged', 'Damaged'], ['quarantine', 'Held for checking']];
-const TABS: [string, string][] = [['levels', 'Stock levels'], ['adjust', 'Adjust'], ['counts', 'Counts'], ['transfers', 'Transfers']];
+const TABS: [string, string][] = [['levels', 'Stock levels'], ['product', 'By product'], ['adjust', 'Adjust'], ['counts', 'Counts'], ['transfers', 'Transfers']];
 const words = (t: string) => t.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
 export const Name = ({ v }: { v: { name?: string; productName?: string; optionText: string; sku: string } }) => <><div className="font-medium">{v.name ?? v.productName}</div><div className="text-soft">{v.optionText} <span className="code">{v.sku}</span></div></>;
 
 export function StockPage() {
   const f = useFilters(); const tab = f.get('tab', 'levels'); const lk = useLookups(); const many = (lk?.locations.filter((l) => l.active).length ?? 0) > 1;
-  return <Page title="Stock"><Tabs label="Stock" value={tab} onChange={(t) => f.set({ tab: t, q: null, stock: null })} tabs={TABS.filter(([k]) => k !== 'transfers' || many)} />{tab === 'levels' ? <Levels /> : tab === 'adjust' ? <Adjust /> : tab === 'counts' ? <Counts /> : <Transfers />}</Page>;
+  return <Page title="Stock"><Tabs label="Stock" value={tab} onChange={(t) => f.set({ tab: t, q: null, stock: null, productId: null })} tabs={TABS.filter(([k]) => k !== 'transfers' || many)} />{tab === 'levels' ? <Levels /> : tab === 'product' ? <ByProduct /> : tab === 'adjust' ? <Adjust /> : tab === 'counts' ? <Counts /> : <Transfers />}</Page>;
 }
 
 /* ---------- Levels ---------- */

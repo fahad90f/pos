@@ -6,6 +6,7 @@ import { adminRoutes } from './routes/admin.ts';
 import { authRoutes } from './routes/auth.ts';
 import { catalogRoutes } from './routes/catalog.ts';
 import { importRoutes } from './routes/imports.ts';
+import { khataRoutes } from './routes/khata.ts';
 import { sellingRoutes } from './routes/selling.ts';
 import { stockRoutes } from './routes/stock.ts';
 import { Backups } from './services/backups.ts';
@@ -15,7 +16,7 @@ const cfg = loadConfig(); const levels = { error: 0, warn: 1, info: 2 } as const
 const log: Log = (level, msg, extra) => { if (levels[level] <= max) process.stdout.write(`${JSON.stringify({ t: new Date().toISOString(), level, msg, ...extra })}\n`); };
 const app = new App(cfg, log); const auth = new Auth(app); const backups = new Backups(app);
 const { fastify, router } = await buildServer(app, auth);
-authRoutes(router); catalogRoutes(router); importRoutes(router); stockRoutes(router); sellingRoutes(router); adminRoutes(router, backups);
+authRoutes(router); catalogRoutes(router); importRoutes(router); stockRoutes(router); sellingRoutes(router); khataRoutes(router); adminRoutes(router, backups);
 
 let stopping = false;
 async function stop(signal: string) {

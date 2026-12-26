@@ -4,10 +4,12 @@ import { useApproval } from '../auth/prompts.tsx';
 import { ApiError, api, isNetwork, newKey } from '../lib/api.ts';
 import { cash, money, percent } from '../lib/format.ts';
 import { useAction } from '../lib/query.ts';
-import { useMe, useSession } from '../lib/session.tsx';
+import { useCan, useMe, useSession } from '../lib/session.tsx';
 import { Field, MoneyInput } from '../ui/fields.tsx';
-import { Button, Dialog, ErrorNote, Notice, Spinner, toast } from '../ui/kit.tsx';
-import { useScanGuard, useTill, type Finished, type ServerQuote } from './state.tsx';
+import { owesText } from '../ui/khata.tsx';
+import { Button, Dialog, ErrorNote, Notice, Segments, Spinner, toast } from '../ui/kit.tsx';
+import { CustomerDialog } from './dialogs.tsx';
+import { useCustomerNow, useScanGuard, useTill, type Finished, type ServerQuote } from './state.tsx';
 
 interface Pending { op: 'sale' | 'exchange'; key: string; user: string; path: string; body: unknown }
 const PENDING = 'pos.pending';
@@ -20,20 +22,25 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
   const t = useTill(); const me = useMe(); const { online } = useSession(); const approve = useApproval(); const act = useAction();
   const [received, setReceived] = useState<number | null>(null); const [bad, setBad] = useState(''); const [approvals, setApprovals] = useState<{ fp: string; ids: string[]; actions: string[] }>({ fp: '', ids: [], actions: [] });
   const [returnOk, setReturnOk] = useState<string | null>(null); const [changed, setChanged] = useState<string[]>([]); const [lost, setLost] = useState<Pending | null>(null); const key = useRef(newKey());
+  const can = useCan(); const [way, setWay] = useState<'cash' | 'khata'>('cash'); const [now, setNow] = useState<number | null>(null); const [limitOk, setLimitOk] = useState<{ subject: string; id: string } | null>(null); const [choosing, setChoosing] = useState(false);
   const q = t.quote.data; const x = t.cart.exchange; const guard = useScanGuard(useCallback(() => toast('Scan ignored while the payment screen is open.', 'warn'), []));
   // Always settle on a total worked out just now.
   const { refetch } = t.quote; useEffect(() => { void refetch(); }, [refetch]);
+  // Money going back belongs to whoever bought the goods; money still to pay belongs to the customer on this cart.
+  const back = !!x && !!q && q.totals.totalMinor < x.creditMinor; const who = back ? x.customer : t.cart.customer; const fresh = useCustomerNow(who);
   if (lost) return <LostReply p={lost} onRecorded={(r) => { t.clear(); t.finish(done(r)); onClose(); }} onBack={() => { key.current = newKey(); setLost(null); }} />;
   if (!q || !t.current) return <Dialog title="Payment" onClose={onClose}>{t.quote.error ? <ErrorNote error={t.quote.error} /> : <Spinner label="Working out the total" />}</Dialog>;
 
   const have = approvals.fp === q.fingerprint ? approvals : { fp: q.fingerprint, ids: [], actions: [] }; const needs = q.needs.filter((n) => !have.actions.includes(n.action));
   const manual = q.lines.some((l) => l.price.source === 'OVERRIDE'); const needReason = manual && !t.cart.reason.trim() && !have.ids.length;
-  const total = q.totals.totalMinor; const due = x ? total - x.creditMinor : total; const short = !x && received !== null && received < total;
+  const total = q.totals.totalMinor; const due = x ? total - x.creditMinor : total; const short = !x && way === 'cash' && received !== null && received < total;
+  const offered = me.config.credit.enabled && can('credit.use') && due > 0; const khata = offered && way === 'khata'; const paid = khata ? now ?? 0 : 0; const onKhata = khata ? due - paid : 0; const owed = fresh?.balanceMinor ?? 0; const after = owed + onKhata; const tooMuch = khata && onKhata <= 0;
+  const over = khata && !!fresh && onKhata > 0 && after > fresh.limitMinor; const subject = `${q.fingerprint}:${onKhata}`; const askLimit = over && !can('credit.manage') && limitOk?.subject !== subject; const offKhata = back ? Math.min(-due, Math.max(0, owed)) : 0; const giveBack = back ? -due - offKhata : 0;
   const quick = [...new Set(me.config.shift.denominations.filter((d) => d > 0).flatMap((d) => { const up = Math.ceil(total / d) * d; return up > total ? [up] : []; }))].sort((a, b) => a - b).slice(-4);
 
   const complete = () => act.run(async () => {
-    const base = { quoteId: q.quoteId, registerId: me.register!.id, shiftId: me.shift!.id }; const ids = [...(returnOk ? [returnOk] : []), ...have.ids];
-    const p: Pending = { op: x ? 'exchange' : 'sale', key: key.current, user: me.user.id, path: x ? '/exchanges' : '/sales', body: x ? { ...base, saleId: x.sale.id, lines: x.lines, reason: x.reason, approvalIds: ids } : { ...base, cashReceivedMinor: received, approvalIds: ids } };
+    const base = { quoteId: q.quoteId, registerId: me.register!.id, shiftId: me.shift!.id }; const ids = [...(returnOk ? [returnOk] : []), ...have.ids, ...(over && limitOk?.subject === subject ? [limitOk.id] : [])];
+    const p: Pending = { op: x ? 'exchange' : 'sale', key: key.current, user: me.user.id, path: x ? '/exchanges' : '/sales', body: x ? { ...base, saleId: x.sale.id, lines: x.lines, reason: x.reason, creditMinor: onKhata, approvalIds: ids } : { ...base, cashReceivedMinor: khata ? paid || null : received, creditMinor: onKhata, approvalIds: ids } };
     setPending(p);
     try { const r = await api.post<SaleReply>(p.path, p.body, { key: p.key }); setPending(null); t.clear(); t.finish(done(r)); onClose(); }
     catch (e) {
@@ -44,14 +51,22 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
       throw e;
     }
   });
-  const label = x ? (due > 0 ? `Collect ${cash(due)}` : due < 0 ? `Give back ${cash(-due)}` : 'Complete the swap') : `Complete sale, ${cash(total)}`;
+  const label = khata ? (fresh && onKhata > 0 ? `Put ${cash(onKhata)} on khata` : 'Put on khata') : x ? (due > 0 ? `Collect ${cash(due)}` : giveBack ? `Give back ${cash(giveBack)}` : offKhata ? `Take ${cash(offKhata)} off the khata` : 'Complete the swap') : `Complete sale, ${cash(total)}`;
   return (
     <Dialog title={x ? 'Finish the exchange' : 'Payment'} onClose={onClose}>
       <div onKeyDownCapture={guard} className="space-y-4">
         <div className="rounded-lg bg-ink px-4 py-3 text-white"><div className="text-[#c4d2ce]">{x ? (due >= 0 ? 'Difference to collect' : 'Difference to give back') : 'Amount due'}</div><div data-testid="amount-due" className="text-[2.1rem] leading-tight font-semibold tab-nums">{cash(Math.abs(due))}</div>{x && <div className="mt-1 text-[#c4d2ce] tab-nums">New items {money(total)}, returned goods {money(x.creditMinor)}</div>}</div>
         {changed.length > 0 && <Notice tone="warn" title="The total changed. Check it with the customer."><ul className="list-disc pl-4">{changed.map((c) => <li key={c}>{c}</li>)}</ul></Notice>}
         {q.shortages.length > 0 && <Notice tone="bad" title="Not enough stock">{q.shortages.map((s) => <div key={s.variantId}>{s.sku}: {s.available} available, {s.requested} in the cart</div>)}</Notice>}
-        {!x && <>
+        {offered && <Segments label="How it is paid" value={way} onChange={(v) => { setWay(v); setBad(''); setReceived(null); setNow(null); }} options={[['cash', 'Cash'], ['khata', 'Khata (credit)']]} />}
+        {offKhata > 0 && <div className="rounded-lg bg-page p-3" data-testid="off-khata">{fresh!.name} {owesText(owed)}. <strong className="tab-nums">{cash(offKhata)}</strong> comes off the khata{giveBack ? <>, and <strong className="tab-nums">{cash(giveBack)}</strong> goes back in cash.</> : '. No cash goes back.'}</div>}
+        {khata && (!fresh ? <Notice tone="info" title="Whose khata?" actions={<Button small data-autofocus onClick={() => setChoosing(true)}>Choose customer</Button>}>Khata needs a name, so you know who owes this.</Notice> : <>
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-page p-3"><span><strong>{fresh.name}</strong> <span className="text-soft">{owesText(owed)}</span></span><Button small onClick={() => setChoosing(true)}>Change</Button></div>
+          <Field label="Paid now in cash (optional)" hint="Leave this empty when nothing is paid now." error={tooMuch ? 'This pays everything. Choose Cash instead.' : bad || undefined}>{(p) => <MoneyInput {...p} data-autofocus value={now} onChange={(v, b) => { setNow(v); setBad(b ?? ''); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />}</Field>
+          {!tooMuch && <dl className="space-y-1 border-t border-line pt-3"><div className="flex justify-between"><dt>Goes on khata</dt><dd data-testid="on-khata" className="font-semibold tab-nums">{cash(onKhata)}</dd></div><div className="flex items-baseline justify-between"><dt className="text-lg font-medium">{after < 0 ? 'Still in advance' : 'Will owe'}</dt><dd data-testid="khata-after" className="text-2xl font-semibold tab-nums">{cash(Math.abs(after))}</dd></div></dl>}
+          {over && (can('credit.manage') ? <Notice tone="warn">This goes above the limit of {cash(fresh.limitMinor)}. You can still allow it.</Notice> : askLimit ? <Notice tone="warn" title="Needs an admin" actions={<Button small onClick={async () => { const id = await approve({ action: 'CREDIT_LIMIT', subject, what: `${fresh.name} would owe ${cash(after)}. The limit is ${cash(fresh.limitMinor)}.`, amountMinor: onKhata }); if (id) setLimitOk({ subject, id }); }}>Get approval</Button>}>{fresh.name} would owe {cash(after)}. The limit is {cash(fresh.limitMinor)}.</Notice> : <Notice tone="ok">Approved above the limit.</Notice>)}
+        </>)}
+        {!x && !khata && <>
           <Field label="Cash received (optional)" hint="Fill this in to work out the change." error={short ? 'This is less than the amount due.' : bad || undefined}>{(p) => <MoneyInput {...p} data-autofocus value={received} onChange={(v, b) => { setReceived(v); setBad(b ?? ''); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />}</Field>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Quick amounts"><Button onClick={() => setReceived(total)}>Exact</Button>{quick.map((n) => <Button key={n} className="tab-nums" onClick={() => setReceived(n)}>{money(n)}</Button>)}</div>
           <div className="flex items-baseline justify-between border-t border-line pt-3"><span className="text-lg font-medium">Change</span><span data-testid="change" className="text-2xl font-semibold tab-nums">{received === null || short ? '–' : cash(received - total)}</span></div>
@@ -61,8 +76,9 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
         {x?.approval && !returnOk && <Notice tone="warn" title="Needs an admin" actions={<Button small onClick={async () => setReturnOk(await approve({ action: 'RETURN', subject: x.approval!.subject, what: x.approval!.text, amountMinor: x.creditMinor, reason: x.reason }))}>Get approval</Button>}>{x.approval.text}</Notice>}
         {!online && <Notice tone="bad">Not connected to the store server. The cart is kept; sales resume when the connection is back.</Notice>}
         <ErrorNote error={act.error} />
-        <Button look="main" className="min-h-16 w-full text-xl tab-nums" busy={act.busy} disabled={!online || short || !!bad || needs.length > 0 || (!!x?.approval && !returnOk) || needReason || q.shortages.length > 0} onClick={() => void complete()}>{label}</Button>
+        <Button look="main" className="min-h-16 w-full text-xl tab-nums" busy={act.busy} disabled={!online || short || !!bad || needs.length > 0 || (!!x?.approval && !returnOk) || needReason || q.shortages.length > 0 || (khata && (!fresh || tooMuch || askLimit))} onClick={() => void complete()}>{label}</Button>
       </div>
+      {choosing && <CustomerDialog onClose={() => setChoosing(false)} />}
     </Dialog>
   );
 }

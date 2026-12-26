@@ -4,14 +4,14 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **117 of 117 passed** in 12 files |
-| Browser, `npm run test:e2e` | **89 of 89 passed** |
-| The same with every store in a database | 78 of 78 and 89 of 89 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **140 of 140 passed** in 14 files |
+| Browser, `npm run test:e2e` | **114 of 114 passed** |
+| The same with every store in a database | 101 of 101 and 114 of 114 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
 | Docker installation, restart, restore, move to a second machine | Done once by hand, worked |
-| Vercel | Both services worked with `vercel dev --local`, before the database was added. The container was tried again with a database. **Never deployed.** See [VERCEL.md](VERCEL.md) |
+| Vercel | Both services worked with `vercel dev --local`, before the database was added. The container was tried again with a database. The owner has deployed it since; start time and cost there were not measured. See [VERCEL.md](VERCEL.md) |
 
 **Not ready for real money yet.** The software checks pass, but nobody has tried a real printer, a real scanner or your tax setting. Those are in the [launch checklist](LAUNCH-CHECKLIST.md).
 
@@ -54,7 +54,12 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | A21 | Restore into an empty folder | Pass | `backup`: same counts, balances, receipts and totals. Old sign-ins no longer work. |
 | A22 | Damaged and dangerous files | Pass | `imports`: disguised, macro, linked, encrypted and oversized files refused. Leading zeros kept. The error file is safe to open. |
 | A23 | Reused approval, cashier switched off | Pass | `security`: refused; stopped at the next request |
-| A24 | Reports against ledgers | Pass, in part | `selling`, `stock`, `backup`: cash refunds, split lines and expenses agree. Mixed payments, credit and store credit do not apply. |
+| A24 | Reports against ledgers | Pass, in part | `selling`, `stock`, `backup`, `khata`: cash, khata, sales paid partly on khata, refunds, split lines and expenses agree. Card payments and store credit do not apply. |
+| Added | Khata: limits, approval, payments, returns, merging, undoing | Pass | `khata` on the server and on screen. A payment never counts as a sale. |
+| Added | Boxes and types with their own price | Pass | `boxes`, `khata`: a box and twelve pieces come out of one stock and cost the same |
+| Added | One order with many colors | Pass | `stock`, `orders`: 3,360 pieces split by color, new colors included. Stock changes only on receiving, for exactly those items. |
+| Added | Stock of every color in one list | Pass | `quantities`: 640 colors saved together; a lower number is confirmed first |
+| Added | A store written by the version before | Pass, by hand | Opened by this version, an old order split by color and received, a sale on khata, restarted, all checks agree. The older version refuses a store with khata entries and leaves it intact. |
 | A25 | Move and return serial numbers | Pass | `stock`: quantity and value agree in both places, no serial sold twice |
 | A26 | Keyboard, touch, zoom, sizes, paper, lost connection | Pass, simulated devices | `cashier`, `items`, `phone`, `tablet`, `desktop`, `large`, `zoom`, `print`, `offline`, `timing` |
 
@@ -187,7 +192,7 @@ Built and run with the files in this repository, except that the test image also
 | --- | --- |
 | Receipt and label printers, paper cut, cash drawer, real scanner | Owner, with the devices |
 | Whether receipts and tax settings meet your local rules | Accountant |
-| A real deployment on Vercel, its start time and its monthly cost | Whoever deploys, before opening |
+| Start time and monthly cost on Vercel | Owner, from the Vercel dashboard |
 | A public certificate from Let's Encrypt | Whoever sets up the public name |
 | The systemd service in `deploy/`: checked for errors, never installed | Whoever installs without Docker |
 | Safari and Firefox, a real tablet or phone | Owner |

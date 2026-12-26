@@ -48,6 +48,8 @@ export const Settings = z.object({
   units: z.array(Unit).min(1).max(30),
   backups: z.object({ intervalHours: nonNeg.max(168), keep: z.number().int().min(1).max(365) }),
   expenseCategories: z.array(text(60)).max(50),
+  /** Selling on khata (customer credit). Absent in stores made before it existed, which counts as switched off. */
+  credit: z.object({ enabled: z.boolean(), limitMinor: nonNeg, dueDays: nonNeg.max(365) }).optional(),
   ...mutable,
 });
 
@@ -71,7 +73,9 @@ export const Product = z.object({
   id, code: text(64), codeNorm: z.string(), name: text(200), description: text(2000), categoryId: id.nullable(), brandId: id.nullable(),
   attributeIds: z.array(id).max(12), unit: z.string(), tracking: z.enum(['NONE', 'SERIAL', 'LOT']), taxClass: z.enum(['STANDARD', 'EXEMPT']),
   kind: z.enum(['STANDARD', 'BUNDLE']), active: z.boolean(), draft: z.boolean(), favorite: z.boolean(), imageIds: z.array(id).max(12),
-  basePriceMinor: nonNeg, baseCostMinor: nonNeg, surcharges: z.record(z.string(), money), ...mutable,
+  basePriceMinor: nonNeg, baseCostMinor: nonNeg, surcharges: z.record(z.string(), money),
+  /** How much one full box holds, scaled like any quantity. Stock and prices stay per piece. */
+  boxQty: z.number().int().min(2).max(100_000_000).nullable().optional(), ...mutable,
 });
 export const Barcode = z.object({ code: z.string().min(1).max(80), type: z.enum(['INTERNAL', 'SUPPLIER', 'GTIN']) });
 export const Variant = z.object({
@@ -111,15 +115,19 @@ export const SaleLine = z.object({
   taxMode: z.enum(['NONE', 'EXCLUSIVE', 'INCLUSIVE', 'EXEMPT']), taxBps: nonNeg, taxMinor: nonNeg, netMinor: nonNeg, totalMinor: nonNeg,
   costMinor: nonNeg, serials: z.array(z.string()), lots: z.array(z.object({ lotId: id, lotCode: z.string(), qty: z.number().int().positive() })),
   components: z.array(z.object({ variantId: id, qty: z.number().int().positive(), costMinor: nonNeg })),
+  /** Set when the line was sold by the box: what one box held that day. `qty` still counts pieces. */
+  boxQty: z.number().int().positive().optional(),
 });
 export const Totals = z.object({ grossMinor: money, discountMinor: money, netMinor: money, taxMinor: money, totalMinor: money });
+/** The part of a document that went on or off the customer's khata, and what they owed just before it. */
+export const CreditPart = z.object({ amountMinor: z.number().int().positive(), beforeMinor: money });
 export const ApprovalUse = z.object({ id, action: z.string(), approverId: id, approverName: z.string(), reason: text(300) });
 export const Sale = z.object({
   id, number: z.string(), lookup: z.string(), locationId: id, registerId: id, registerName: z.string(), shiftId: id,
   customerId: z.string().nullable(), customerName: z.string().nullable(), lines: z.array(SaleLine).min(1).max(500), totals: Totals,
   cashReceivedMinor: nonNeg.nullable(), changeMinor: nonNeg, couponCode: z.string().nullable(), note: text(300), exchangeId: z.string().nullable(),
   storeSnapshot: z.object({ name: z.string(), address: z.string(), phone: z.string(), email: z.string(), logoMediaId: z.string().nullable(), registrationFields: z.array(z.object({ label: z.string(), value: z.string() })), returnPolicy: z.string(), footer: z.string(), currency: z.string(), decimals: nonNeg, taxName: z.string() }),
-  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), ...posted,
+  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day }).optional(), ...posted,
 });
 export const DISPOSITIONS = ['sellable', 'damaged', 'quarantine'] as const;
 export const ReturnLine = z.object({
@@ -128,13 +136,14 @@ export const ReturnLine = z.object({
 });
 export const Return = z.object({
   id, number: z.string(), saleId: id, saleNumber: z.string(), locationId: id, registerId: id, shiftId: id, lines: z.array(ReturnLine).min(1), totals: Totals,
-  reason: text(300), exchangeId: z.string().nullable(), approvals: z.array(ApprovalUse), customerId: z.string().nullable(), ...posted,
+  reason: text(300), exchangeId: z.string().nullable(), approvals: z.array(ApprovalUse), customerId: z.string().nullable(), credit: CreditPart.optional(), ...posted,
 });
-export const Exchange = z.object({ id, saleId: id, returnId: id, newSaleId: id, returnTotalMinor: nonNeg, newTotalMinor: nonNeg, differenceMinor: money, ...posted });
+export const Exchange = z.object({ id, saleId: id, returnId: id, newSaleId: id, returnTotalMinor: nonNeg, newTotalMinor: nonNeg, differenceMinor: money, /** The part of the difference that went on (or, below zero, off) the khata instead of through the drawer. */ creditMinor: money.optional(), ...posted });
 export const PrintLog = z.object({ id, docType: z.enum(['SALE', 'RETURN']), docId: id, n: z.number().int().positive(), at: iso, actorId: id });
 export const CartLine = z.object({
   lineId: z.string().min(1).max(64), variantId: id, qty: z.number().int().positive().max(100_000_000), note: text(200).default(''), feeMinor: nonNeg.max(100_000_000).default(0),
   discount: z.object({ type: z.enum(['PERCENT', 'FIXED']), value: nonNeg }).nullable().default(null), overrideMinor: nonNeg.nullable().default(null), serials: z.array(text(80)).default([]),
+  /** Sold by the full box. The quantity still counts pieces. */ box: z.boolean().default(false),
 });
 export const Cart = z.object({
   lines: z.array(CartLine).min(1).max(500), customerId: z.string().nullable().default(null), coupon: text(40).nullable().default(null),
@@ -151,13 +160,20 @@ export const Shift = z.object({
   approvals: z.array(ApprovalUse), report: z.record(z.string(), z.unknown()).nullable(), ...mutable,
 });
 export const DrawerEntry = z.object({
-  id, shiftId: id, type: z.enum(['OPENING', 'SALE', 'REFUND', 'EXCHANGE', 'PAID_IN', 'PAID_OUT', 'DROP', 'EXPENSE']), amountMinor: money, docId: z.string().nullable(), docNo: z.string(), reason: text(300), ...posted,
+  id, shiftId: id, type: z.enum(['OPENING', 'SALE', 'REFUND', 'EXCHANGE', 'PAID_IN', 'PAID_OUT', 'DROP', 'EXPENSE', 'COLLECTION']), amountMinor: money, docId: z.string().nullable(), docNo: z.string(), reason: text(300), ...posted,
 });
 export const Expense = z.object({
   id, number: z.string(), category: text(60), payee: text(120), date: day, amountMinor: money, paidFrom: z.enum(['DRAWER', 'OTHER']), shiftId: z.string().nullable(), note: text(300), reversalOf: z.string().nullable(), locationId: id, ...posted,
 });
 export const Customer = z.object({
-  id, name: text(120), phone: text(40), email: text(120), address: text(300), notes: text(500), priceListId: z.string().nullable(), marketingConsent: z.boolean(), active: z.boolean(), mergedInto: z.string().nullable(), ...mutable,
+  id, name: text(120), phone: text(40), email: text(120), address: text(300), notes: text(500), priceListId: z.string().nullable(), marketingConsent: z.boolean(), active: z.boolean(), mergedInto: z.string().nullable(),
+  /** The most this customer may owe. Empty follows the store's usual limit. */ creditLimitMinor: nonNeg.nullable().optional(), ...mutable,
+});
+/** One line of a customer's khata. Above zero the customer owes more, below zero less. Never changed; a mistake gets a linked reversal. */
+export const ReceivableEntry = z.object({
+  id, number: z.string(), customerId: id, type: z.enum(['OPENING', 'SALE', 'RETURN', 'PAYMENT', 'ADJUST']), amountMinor: money, beforeMinor: money,
+  docType: z.enum(['SALE', 'RETURN', 'KHATA']), docId: id, saleId: z.string().nullable(), dueOn: day.nullable(),
+  receivedIn: z.enum(['DRAWER', 'OTHER']).nullable(), shiftId: z.string().nullable(), reason: text(300), reversalOf: z.string().nullable(), ...posted,
 });
 export const Supplier = z.object({ id, name: text(120), norm: z.string(), contact: text(120), phone: text(40), email: text(120), address: text(300), terms: text(200), leadDays: nonNeg.max(365), active: z.boolean(), ...mutable });
 export const PurchaseLine = z.object({ id, variantId: id, qty: z.number().int().positive(), accepted: nonNeg, rejected: nonNeg, unitCostMinor: nonNeg });
@@ -198,14 +214,14 @@ export const Idempotency = z.object({ id, digest: z.string(), userId: z.string()
 export const TABLES = {
   settings: Settings, locations: Location, registers: Register, users: User, sessions: Session, categories: Category, brands: Brand, attributes: Attribute,
   products: Product, variants: Variant, promotions: Promotion, balances: Balance, movements: Movement, serials: Serial, lots: Lot, sales: Sale, returns: Return, exchanges: Exchange,
-  prints: PrintLog, holds: Hold, shifts: Shift, drawer: DrawerEntry, expenses: Expense, customers: Customer, suppliers: Supplier, purchaseOrders: PurchaseOrder,
+  prints: PrintLog, holds: Hold, shifts: Shift, drawer: DrawerEntry, expenses: Expense, customers: Customer, receivables: ReceivableEntry, suppliers: Supplier, purchaseOrders: PurchaseOrder,
   goodsReceipts: GoodsReceipt, supplierReturns: SupplierReturn, transfers: Transfer, counts: StockCount, imports: ImportBatch, importUndo: ImportUndo, importMappings: ImportMapping,
   media: Media, audit: Audit, counters: Counter, idempotency: Idempotency,
 } as const;
 export type TableName = keyof typeof TABLES;
 export type Rec<T extends TableName> = z.infer<(typeof TABLES)[T]>;
 /** Records that can never be changed or removed once written. */
-export const APPEND_ONLY: ReadonlySet<TableName> = new Set<TableName>(['movements', 'sales', 'returns', 'exchanges', 'prints', 'drawer', 'expenses', 'goodsReceipts', 'supplierReturns', 'audit', 'idempotency', 'media']);
+export const APPEND_ONLY: ReadonlySet<TableName> = new Set<TableName>(['movements', 'sales', 'returns', 'exchanges', 'prints', 'drawer', 'expenses', 'receivables', 'goodsReceipts', 'supplierReturns', 'audit', 'idempotency', 'media']);
 
 export type SettingsRec = Rec<'settings'>;
 export type UserRec = Rec<'users'>;
@@ -216,6 +232,7 @@ export type BalanceRec = Rec<'balances'>;
 export type SaleRec = Rec<'sales'>;
 export type SaleLineRec = z.infer<typeof SaleLine>;
 export type ReturnRec = Rec<'returns'>;
+export type ReceivableRec = Rec<'receivables'>;
 export type ShiftRec = Rec<'shifts'>;
 export type StockState = (typeof STOCK_STATES)[number];
 export type CartInput = z.input<typeof Cart>;

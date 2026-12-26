@@ -56,6 +56,6 @@ export const same = (a: unknown, b: unknown, what = 'value') => { if (JSON.strin
 /** A page that stops answering must fail the check, not hang it. */
 export const within = async <T>(p: Promise<T>, what: string, ms = 20000): Promise<T> => { let t: NodeJS.Timeout | undefined; try { return await Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error(`No answer in ${ms / 1000} s: ${what}`)), ms); })]); } finally { clearTimeout(t); } };
 /** For results that a click brings about a moment later. */
-export const until = async (get: () => Promise<unknown>, want: unknown, what: string) => { let last: unknown; for (let i = 0; i < 40; i++) { last = await get(); if (JSON.stringify(last) === JSON.stringify(want)) return; await new Promise((ok) => setTimeout(ok, 75)); } same(last, want, what); };
+export const until = async (get: () => Promise<unknown>, want: unknown, what: string, ms = 3000) => { let last: unknown; for (const end = Date.now() + ms; Date.now() < end; ) { last = await get(); if (JSON.stringify(last) === JSON.stringify(want)) return; await new Promise((ok) => setTimeout(ok, 75)); } same(last, want, what); };
 export const must = (v: unknown, what: string) => { if (!v) throw new Error(what); };
 export const pct = (list: number[], p: number) => { const s = [...list].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]!; };

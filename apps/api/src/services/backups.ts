@@ -2,16 +2,16 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AppError, notFound } from '@pos/contracts';
-import { SYSTEM, reconcileStock } from '@pos/domain';
+import { SYSTEM, reconcileKhata, reconcileStock } from '@pos/domain';
 import { createBackup, extractBackup, type BackupLock } from '@pos/storage-json';
 import { App, type Log } from '../app.ts';
 import type { Config } from '../config.ts';
 
-export interface StoreSummary { sequence: number; lastChecksum: string; products: number; variants: number; units: number; stockValueMinor: number; sales: number; salesTotalMinor: number; returns: number; returnsTotalMinor: number; drawerMinor: number; customers: number; users: number; problems: string[] }
+export interface StoreSummary { sequence: number; lastChecksum: string; products: number; variants: number; units: number; stockValueMinor: number; sales: number; salesTotalMinor: number; returns: number; returnsTotalMinor: number; drawerMinor: number; khataMinor: number; customers: number; users: number; problems: string[] }
 /** Totals that two copies of the same store must agree on. */
 export function summarize(app: App): StoreSummary {
-  const s = app.state; let units = 0; let value = 0; for (const b of s.all('balances')) { units += b.sellable.q; value += b.sellable.v; } let sales = 0; for (const x of s.all('sales')) sales += x.totals.totalMinor; let ret = 0; for (const x of s.all('returns')) ret += x.totals.totalMinor; let drawer = 0; for (const d of s.all('drawer')) drawer += d.amountMinor;
-  return { sequence: s.seq, lastChecksum: app.journal.lastChecksum, products: s.tables.products.size, variants: s.tables.variants.size, units, stockValueMinor: value, sales: s.tables.sales.size, salesTotalMinor: sales, returns: s.tables.returns.size, returnsTotalMinor: ret, drawerMinor: drawer, customers: s.tables.customers.size, users: s.tables.users.size, problems: reconcileStock(s) };
+  const s = app.state; let units = 0; let value = 0; for (const b of s.all('balances')) { units += b.sellable.q; value += b.sellable.v; } let sales = 0; for (const x of s.all('sales')) sales += x.totals.totalMinor; let ret = 0; for (const x of s.all('returns')) ret += x.totals.totalMinor; let drawer = 0; for (const d of s.all('drawer')) drawer += d.amountMinor; let khata = 0; for (const n of s.creditTotals.values()) khata += n;
+  return { sequence: s.seq, lastChecksum: app.journal.lastChecksum, products: s.tables.products.size, variants: s.tables.variants.size, units, stockValueMinor: value, sales: s.tables.sales.size, salesTotalMinor: sales, returns: s.tables.returns.size, returnsTotalMinor: ret, drawerMinor: drawer, khataMinor: khata, customers: s.tables.customers.size, users: s.tables.users.size, problems: [...reconcileStock(s), ...reconcileKhata(s)] };
 }
 /** Unpack a backup into an empty folder, replay it like a real start and check its ledgers. The live store is never touched. */
 export async function restoreInto(file: string, lock: BackupLock, target: string, cfg: Config, log: Log): Promise<StoreSummary> {

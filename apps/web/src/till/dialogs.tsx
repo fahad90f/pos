@@ -3,13 +3,14 @@ import type { HoldRow, VariantBrief } from '@pos/contracts';
 import { Pause, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, api, qs } from '../lib/api.ts';
-import { cash, dateTime, money, percent, plural } from '../lib/format.ts';
+import { cash, dateTime, money, percent, plural, qty } from '../lib/format.ts';
 import { useAction, useDebounced, useGet, useOnce } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
 import { DecimalInput, Field, MoneyInput, PercentInput } from '../ui/fields.tsx';
 import { Button, Dialog, Empty, ErrorNote, Loaded, Notice, Segments, Spinner, ask, toast } from '../ui/kit.tsx';
+import { owesText } from '../ui/khata.tsx';
 import { StockText } from './Picker.tsx';
-import { toInput, useTill, type CartState, type Customer, type Discount, type Line, type ServerQuote } from './state.tsx';
+import { boxPrice, toInput, useTill, type CartState, type Customer, type Discount, type Line, type ServerQuote } from './state.tsx';
 
 /* ---------- One cart line ---------- */
 export function DiscountFields({ value, onChange, label }: { value: Discount; onChange: (d: Discount, bad: boolean) => void; label: string }) {
@@ -31,12 +32,13 @@ export function LineDialog({ line, onClose }: { line: Line; onClose: () => void 
   const [d, setD] = useState({ qty: line.qty as number | null, note: line.note, discount: line.discount, overrideMinor: line.overrideMinor, feeMinor: line.feeMinor as number | null, reason: t.cart.reason }); const [bad, setBad] = useState<Record<string, boolean>>({});
   const mark = (k: string, b: unknown) => setBad((x) => ({ ...x, [k]: !!b }));
   const save = () => { t.setLine(line.lineId, { qty: d.qty!, note: d.note.trim(), discount: d.discount, overrideMinor: d.overrideMinor, feeMinor: d.feeMinor ?? 0 }); t.set({ reason: d.reason.trim() }); onClose(); };
-  const wrongQty = d.qty === null || d.qty <= 0 || d.qty % line.item.step !== 0;
+  const wrongQty = d.qty === null || d.qty <= 0 || d.qty % line.item.step !== 0; const inBox = line.box ? line.item.boxQty : null;
   return (
     <Dialog title={line.item.productName} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button look="main" disabled={wrongQty || Object.values(bad).some(Boolean) || (d.overrideMinor !== null && !d.reason.trim())} onClick={save}>Update line</Button></>}>
       <div className="space-y-4">
         <p className="text-soft">{line.item.optionText} <span className="code">{line.item.sku}</span></p>
-        {line.item.tracking === 'SERIAL' ? <p>Serial: <span className="code">{line.serials.join(', ')}</span></p> : <Field label="Quantity" hint={qtyScaleHint(line.item)} error={wrongQty && d.qty !== null ? 'Enter a quantity this item can be sold in.' : undefined}>{(p) => <DecimalInput {...p} scale={line.item.scale} value={d.qty} onChange={(qty) => setD({ ...d, qty })} />}</Field>}
+        {line.item.tracking === 'SERIAL' ? <p>Serial: <span className="code">{line.serials.join(', ')}</span></p> : inBox ? <Field label={`Boxes of ${qty(inBox, line.item.scale)}`} error={wrongQty && d.qty !== null ? 'Enter a whole number of boxes.' : undefined}>{(p) => <DecimalInput {...p} scale={0} value={d.qty === null ? null : d.qty / inBox} onChange={(n) => setD({ ...d, qty: n === null ? null : n * inBox })} />}</Field>
+          : <Field label="Quantity" hint={qtyScaleHint(line.item)} error={wrongQty && d.qty !== null ? 'Enter a quantity this item can be sold in.' : undefined}>{(p) => <DecimalInput {...p} scale={line.item.scale} value={d.qty} onChange={(qty) => setD({ ...d, qty })} />}</Field>}
         <DiscountFields label="Discount on this line" value={d.discount} onChange={(discount, b) => { setD({ ...d, discount }); mark('discount', b); }} />
         <p className="-mt-2 text-soft">You can give up to {percent(discounts.cashierMaxBps)} without approval.</p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -77,14 +79,14 @@ export function SerialDialog({ item, onDone, onClose }: { item: VariantBrief; on
 /* ---------- Customer ---------- */
 export function CustomerDialog({ onClose }: { onClose: () => void }) {
   const t = useTill(); const [q, setQ] = useState(''); const term = useDebounced(q.trim()); const [adding, setAdding] = useState(false);
-  const found = useGet<Customer[]>(term.length >= 2 ? `/customers/search${qs({ q: term })}` : null, ['customers']);
+  const found = useGet<Customer[]>(term.length >= 2 ? `/customers/search${qs({ q: term })}` : null, ['customers', 'receivables']);
   const pick = (customer: Customer) => { t.set({ customer }); onClose(); };
   if (adding) return <NewCustomer start={q} onDone={pick} onClose={() => setAdding(false)} />;
   return (
     <Dialog title="Customer" onClose={onClose} footer={<>{t.cart.customer && <Button className="mr-auto" look="bad" onClick={() => { t.set({ customer: null }); onClose(); }}>Remove {t.cart.customer.name}</Button>}<Button icon={<UserPlus size={18} aria-hidden />} onClick={() => setAdding(true)}>New customer</Button></>}>
       <Field label="Name or phone">{(p) => <input {...p} data-autofocus className="input" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
       <div className="mt-3 min-h-40">
-        {term.length < 2 ? <p className="text-soft">Type at least two letters or four digits of the phone number.</p> : <Loaded q={found}>{(l) => l.length ? <ul className="divide-y divide-[#e8edeb]">{l.map((c) => <li key={c.id}><button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 rounded px-2 text-left hover:bg-page" onClick={() => pick(c)}><span className="font-medium">{c.name}{c.priceList && <span className="ml-2 font-normal text-soft">{c.priceList}</span>}</span><span className="text-soft tab-nums">{c.phone}</span></button></li>)}</ul> : <Empty title={`No customer matches “${term}”`}>Add them as a new customer.</Empty>}</Loaded>}
+        {term.length < 2 ? <p className="text-soft">Type at least two letters or four digits of the phone number.</p> : <Loaded q={found}>{(l) => l.length ? <ul className="divide-y divide-[#e8edeb]">{l.map((c) => <li key={c.id}><button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 rounded px-2 text-left hover:bg-page" onClick={() => pick(c)}><span className="font-medium">{c.name}{c.priceList && <span className="ml-2 font-normal text-soft">{c.priceList}</span>}</span><span className="text-right"><span className="block text-soft tab-nums">{c.phone}</span>{!!c.balanceMinor && <span className="block text-[0.93rem] font-medium tab-nums">{owesText(c.balanceMinor)}</span>}</span></button></li>)}</ul> : <Empty title={`No customer matches “${term}”`}>Add them as a new customer.</Empty>}</Loaded>}
       </div>
     </Dialog>
   );
@@ -117,12 +119,12 @@ export function HoldDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-interface Claimed { id: string; ref: string; nickname: string; cart: { lines: { lineId: string; variantId: string; qty: number; note: string; feeMinor: number; discount: Discount; overrideMinor: number | null; serials: string[] }[]; coupon: string | null; orderDiscount: Discount; reason: string; note: string }; totalWhenHeld: number; items: VariantBrief[]; customer: Customer | null }
+interface Claimed { id: string; ref: string; nickname: string; cart: { lines: { lineId: string; variantId: string; qty: number; note: string; feeMinor: number; discount: Discount; overrideMinor: number | null; serials: string[]; box?: boolean }[]; coupon: string | null; orderDiscount: Discount; reason: string; note: string }; totalWhenHeld: number; items: VariantBrief[]; customer: Customer | null }
 export function HoldsDialog({ onClose }: { onClose: () => void }) {
   const t = useTill(); const me = useMe(); const list = useGet<HoldRow[]>('/holds', ['holds']); const act = useAction(); const busyCart = t.cart.lines.length > 0;
   const resume = (h: HoldRow) => act.run(async () => {
     const c = await api.post<Claimed>(`/holds/${h.id}/claim`); const items = new Map(c.items.map((i) => [i.id, i])); const notes: string[] = [];
-    const lines: Line[] = c.cart.lines.flatMap((l) => { const item = items.get(l.variantId); if (!item) { notes.push('An item is no longer in the catalog and was left out.'); return []; } if (!item.active) notes.push(`${item.sku} is no longer for sale. Remove it to continue.`); return [{ lineId: l.lineId, item, qty: l.qty, note: l.note, feeMinor: l.feeMinor, discount: l.discount, overrideMinor: l.overrideMinor, serials: l.serials }]; });
+    const lines: Line[] = c.cart.lines.flatMap((l) => { const item = items.get(l.variantId); if (!item) { notes.push('An item is no longer in the catalog and was left out.'); return []; } if (!item.active) notes.push(`${item.sku} is no longer for sale. Remove it to continue.`); return [{ lineId: l.lineId, item, qty: l.qty, note: l.note, feeMinor: l.feeMinor, discount: l.discount, overrideMinor: l.overrideMinor, serials: l.serials, ...(l.box && item.boxQty && l.qty % item.boxQty === 0 ? { box: true } : {}) }]; });
     const next: CartState = { lines, customer: c.customer, coupon: c.cart.coupon ?? '', orderDiscount: c.cart.orderDiscount, reason: c.cart.reason, note: c.cart.note, hold: { id: c.id, ref: c.ref, nickname: c.nickname }, resumed: [], exchange: null };
     if (lines.length) try {
       const q = await api.post<ServerQuote>('/quotes', { cart: toInput(next), holdId: c.id });
@@ -156,7 +158,7 @@ export function PriceCheck({ clean, onClose }: { clean: (s: string) => string; o
       </form>
       <div className="mt-4 min-h-32" aria-live="polite">
         {act.busy && <Spinner label="Looking up" />}<ErrorNote error={act.error} />
-        {item && <div className="rounded-lg bg-page p-4"><div className="text-lg font-semibold">{item.productName}</div><div>{item.optionText}</div><div className="code text-soft">{item.sku}</div><div className="my-2 text-3xl font-semibold tab-nums">{cash(item.priceMinor)}</div><StockText v={item} />{item.tracking !== 'SERIAL' && item.available > 0 && <div className="mt-3"><Button onClick={() => { const r = t.add(item); if (r.ok) { toast(`${item.sku} added.`); onClose(); } else toast(r.message, 'bad'); }}>Add to cart</Button></div>}</div>}
+        {item && <div className="rounded-lg bg-page p-4"><div className="text-lg font-semibold">{item.productName}</div><div>{item.optionText}</div><div className="code text-soft">{item.sku}</div><div className="my-2 text-3xl font-semibold tab-nums">{cash(item.priceMinor)}</div>{item.boxQty && <div className="mb-1 tab-nums">Box of {qty(item.boxQty, item.scale)}: {cash(boxPrice(item))}</div>}<StockText v={item} />{item.tracking !== 'SERIAL' && item.available > 0 && <div className="mt-3"><Button onClick={() => { const r = t.add(item); if (r.ok) { toast(`${item.sku} added.`); onClose(); } else toast(r.message, 'bad'); }}>Add to cart</Button></div>}</div>}
       </div>
     </Dialog>
   );

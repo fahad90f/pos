@@ -19,7 +19,7 @@ export function openShift(tx: Tx, registerId: string, openingMinor: number, coun
 }
 
 export function shiftSummary(view: View, shiftId: string) {
-  const by: Record<Rec<'drawer'>['type'], { count: number; amountMinor: number }> = Object.fromEntries((['OPENING', 'SALE', 'REFUND', 'EXCHANGE', 'PAID_IN', 'PAID_OUT', 'DROP', 'EXPENSE'] as const).map((k) => [k, { count: 0, amountMinor: 0 }])) as never;
+  const by: Record<Rec<'drawer'>['type'], { count: number; amountMinor: number }> = Object.fromEntries((['OPENING', 'SALE', 'REFUND', 'EXCHANGE', 'COLLECTION', 'PAID_IN', 'PAID_OUT', 'DROP', 'EXPENSE'] as const).map((k) => [k, { count: 0, amountMinor: 0 }])) as never;
   let expectedMinor = 0;
   for (const id of view.state.drawerByShift.get(shiftId) ?? []) { const d = view.get('drawer', id)!; by[d.type].count++; by[d.type].amountMinor += d.amountMinor; expectedMinor += d.amountMinor; }
   return { by, expectedMinor };

@@ -12,7 +12,7 @@ import { CartPane, Key } from './Cart.tsx';
 import { PayDialog } from './Pay.tsx';
 import { VariantPicker } from './Picker.tsx';
 import { CustomerDialog, HelpDialog, HoldDialog, HoldsDialog, PriceCheck, ReviewDialog, SerialDialog } from './dialogs.tsx';
-import { beep, useTill } from './state.tsx';
+import { amountText, beep, useTill } from './state.tsx';
 
 export type Open = 'pay' | 'customer' | 'hold' | 'holds' | 'price' | 'help' | null;
 type Heard = { tone: 'ok' | 'bad' | 'busy'; text: string; code?: string };
@@ -30,11 +30,11 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
   useEffect(focusScan, [focusScan]);
   const clean = useCallback((raw: string) => { let c = raw.trim(); if (scanner.prefix && c.startsWith(scanner.prefix)) c = c.slice(scanner.prefix.length); if (scanner.suffix && c.endsWith(scanner.suffix)) c = c.slice(0, -scanner.suffix.length); return c.trim(); }, [scanner.prefix, scanner.suffix]);
 
-  const put = useCallback((item: VariantBrief, serials: string[] = []) => {
+  const put = useCallback((item: VariantBrief, serials: string[] = [], box = false) => {
     if (item.tracking === 'SERIAL' && !serials.length) { if (item.available <= 0) { beep(false, scanner.beep); setHeard({ tone: 'bad', text: `${item.sku} is sold out here.` }); } else setSerial(item); return; }
     if (serials.length && t.cart.lines.some((l) => l.item.id === item.id && l.serials.includes(serials[0]!))) { beep(false, scanner.beep); setHeard({ tone: 'bad', text: `Serial ${serials[0]} is already in the cart.` }); return; }
-    const r = t.add(item, undefined, serials); beep(r.ok, scanner.beep);
-    setHeard(r.ok ? { tone: 'ok', text: `${[item.productName, item.optionText].filter(Boolean).join(' ')}, ${qty(r.line.qty, item.scale)} in cart` } : { tone: 'bad', text: r.message });
+    const r = t.add(item, undefined, serials, box); beep(r.ok, scanner.beep);
+    setHeard(r.ok ? { tone: 'ok', text: `${[item.productName, item.optionText].filter(Boolean).join(' ')}, ${amountText(r.line)} in cart` } : { tone: 'bad', text: r.message });
   }, [t, scanner.beep]);
   const putRef = useRef(put); putRef.current = put;
 
@@ -127,7 +127,7 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
         <CartPane setOpen={setOpen} online={online} onSerial={setSerial} focusScan={focusScan} onNext={() => { t.finish(null); setShowCart(false); setHeard(null); setTimeout(focusScan, 0); }}
           onClear={async () => { if (await ask('Clear this cart?', t.cart.hold ? `${t.cart.hold.ref} stays in the held carts list.` : 'All lines are removed. Nothing was sold.', 'Clear cart', true)) { t.clear(); setHeard(null); toast('Cart cleared.', 'info'); focusScan(); } }} />
       </aside>
-      {family && <VariantPicker productId={family.productId} name={family.name} start={familyWords} onClose={() => { setFamily(null); setTimeout(focusScan, 0); }} onPick={(v) => { setFamily(null); setTimeout(() => { put(v); focusScan(); }, 0); }} />}
+      {family && <VariantPicker productId={family.productId} name={family.name} start={familyWords} onClose={() => { setFamily(null); setTimeout(focusScan, 0); }} onPick={(v, box) => { setFamily(null); setTimeout(() => { put(v, [], box); focusScan(); }, 0); }} />}
       {serial && <SerialDialog item={serial} onClose={() => setSerial(null)} onDone={(s) => { const item = serial; setSerial(null); put(item, [s]); }} />}
       {review && <ReviewDialog code={review} onClose={() => { setReview(null); setHeard(null); }} />}
       {open === 'pay' && <PayDialog onClose={close} />}{open === 'customer' && <CustomerDialog onClose={close} />}{open === 'hold' && <HoldDialog onClose={close} />}{open === 'holds' && <HoldsDialog onClose={close} />}{open === 'price' && <PriceCheck clean={clean} onClose={close} />}{open === 'help' && <HelpDialog onClose={close} />}

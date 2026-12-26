@@ -1,10 +1,10 @@
 import type { ReceiptView, ReturnView } from '@pos/contracts';
-import { formatMoney, formatQty } from '@pos/contracts';
+import { formatMoney, formatQty, qtyText, settled, settledReturn } from '@pos/contracts';
 import { Download, Printer } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { api } from '../lib/api.ts';
 import { codeUri, useCode } from '../lib/barcode.ts';
-import { dateTime } from '../lib/format.ts';
+import { dateTime, day } from '../lib/format.ts';
 import { printNode } from '../lib/print.tsx';
 import { useAction } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
@@ -27,15 +27,14 @@ export function ReceiptPaper({ v, width, copy, qr }: { v: ReceiptView; width: Wi
         <div key={l.id} className="mb-[0.5em] break-inside-avoid">
           <Pair a={l.productName} b={m(l.grossMinor)} bold />
           <div>{[l.optionText, l.sku].filter(Boolean).join('  ·  ')}</div>
-          <div>{formatQty(l.qty, l.scale)}{l.unit === 'piece' ? '' : ` ${l.unit}`} × {m(l.unitPriceMinor)}{l.feeMinor ? ` + ${m(l.feeMinor)} service` : ''}</div>
+          <div>{qtyText(l)} × {m(l.unitPriceMinor)}{l.feeMinor ? ` + ${m(l.feeMinor)} service` : ''}</div>
           {l.serials.length > 0 && <div>Serial: {l.serials.join(', ')}</div>}{l.note && <div>{l.note}</div>}
           {l.discountMinor > 0 && <Pair a={l.promotionName ? `Discount (${l.promotionName})` : 'Discount'} b={`-${m(l.discountMinor)}`} />}
         </div>
       ))}
       <Rule /><Pair a="Gross" b={m(v.totals.grossMinor)} />{v.totals.discountMinor > 0 && <Pair a="Discounts" b={`-${m(v.totals.discountMinor)}`} />}{v.taxLines.filter((t) => t.taxMinor).map((t) => <Pair key={t.label} a={t.label} b={m(t.taxMinor)} />)}
       <div className="text-[1.3em]"><Pair a={`Total ${v.store.currency}`} b={m(v.totals.totalMinor)} bold /></div>
-      {v.exchange && <><Pair a={`Returned goods (${v.exchange.returnNumber})`} b={`-${m(v.exchange.returnTotalMinor)}`} /><Pair a={v.exchange.differenceMinor >= 0 ? 'Difference collected' : 'Difference returned'} b={m(Math.abs(v.exchange.differenceMinor))} bold /></>}
-      {v.cashReceivedMinor !== null && <><Pair a="Cash received" b={m(v.cashReceivedMinor)} /><Pair a="Change" b={m(v.changeMinor)} /></>}
+      {settled(v).map(([a, b, strong]) => <Pair key={a} a={a} b={m(b)} bold={!!strong} />)}{v.credit && <Pair a="Please pay by" b={day(v.credit.dueOn)} />}
       <Rule /><div className="text-center">{v.note && <p>{v.note}</p>}<p>{v.store.returnPolicy}</p><p>{v.store.footer}</p>{qr && <img src={qr} alt={`Receipt code ${v.lookup}`} className="mx-auto mt-[0.8em] w-[20mm]" />}<div className="font-mono text-[0.9em]">{v.lookup}</div></div>
     </div>
   );
@@ -44,9 +43,9 @@ export function ReturnPaper({ v, width, copy }: { v: ReturnView; width: Width; c
   const m = (n: number) => formatMoney(n, v.store.decimals);
   return (
     <div className={`paper paper-${width} mx-auto`}>
-      <Head store={v.store} copy={copy} title="Return note" /><Rule /><Pair a="Return" b={v.number} bold /><Pair a="Original receipt" b={v.saleNumber} /><Pair a="Date" b={dateTime(v.at)} /><Pair a="Served by" b={v.cashierName} /><Rule />
+      <Head store={v.store} copy={copy} title="Return note" /><Rule /><Pair a="Return" b={v.number} bold /><Pair a="Original receipt" b={v.saleNumber} />{v.customerName && <Pair a="Customer" b={v.customerName} />}<Pair a="Date" b={dateTime(v.at)} /><Pair a="Served by" b={v.cashierName} /><Rule />
       {v.lines.map((l, i) => <div key={i} className="mb-[0.5em]"><Pair a={l.productName} b={m(l.totalMinor)} bold /><div>{[l.optionText, l.sku].filter(Boolean).join('  ·  ')}</div><div>{formatQty(l.qty, l.scale)} returned, {l.disposition}</div></div>)}
-      <Rule /><div className="text-[1.3em]"><Pair a={`Returned ${v.store.currency}`} b={m(v.totals.totalMinor)} bold /></div><Pair a="Reason" b={v.reason} /><div className="h-[3em]" /><div className="border-t border-black text-center">Customer signature</div>
+      <Rule /><div className="text-[1.3em]"><Pair a={`Returned ${v.store.currency}`} b={m(v.totals.totalMinor)} bold /></div>{settledReturn(v).map(([a, b, strong]) => <Pair key={a} a={a} b={m(b)} bold={!!strong} />)}<Pair a="Reason" b={v.reason} /><div className="h-[3em]" /><div className="border-t border-black text-center">Customer signature</div>
     </div>
   );
 }

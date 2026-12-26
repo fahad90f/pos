@@ -1,19 +1,25 @@
-import type { QuoteLine, VariantBrief } from '@pos/contracts';
+import { settled, type QuoteLine, type VariantBrief } from '@pos/contracts';
 import { Minus, Pause, Pencil, Percent, Plus, Trash2, Undo2, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { cash, money, percent, qty } from '../lib/format.ts';
+import { cash, money, percent, plural, qty } from '../lib/format.ts';
 import { useMe } from '../lib/session.tsx';
 import { DecimalInput } from '../ui/fields.tsx';
 import { Button, Empty, Notice, Thumb, cx } from '../ui/kit.tsx';
+import { owesText } from '../ui/khata.tsx';
 import { ReceiptPanel, printReceipt } from '../ui/receipt.tsx';
 import { useAction } from '../lib/query.ts';
 import { CartDialog, LineDialog } from './dialogs.tsx';
 import type { Open } from './Sell.tsx';
-import { useTill, type Line } from './state.tsx';
+import { boxPrice, useCustomerNow, useTill, type Customer, type Line } from './state.tsx';
 
 export const Key = ({ k }: { k: string }) => <kbd className="hidden rounded border border-current px-1 text-[0.78rem] opacity-85 xl:inline">{k}</kbd>;
 
+/** What the customer in the cart owes at this moment, not when they were chosen. */
+function CartKhata({ customer }: { customer: Customer }) {
+  const { balanceMinor } = useCustomerNow(customer) ?? customer;
+  return balanceMinor ? <div data-testid="cart-khata" className="flex-none border-b border-line bg-page px-3 py-1.5 text-[0.93rem]">{customer.name}: {owesText(balanceMinor)}</div> : null;
+}
 export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan }: { setOpen: (o: Open) => void; online: boolean; onNext: () => void; onClear: () => void; onSerial: (v: VariantBrief) => void; focusScan: () => void }) {
   const t = useTill(); const { shortcuts } = useMe().config; const nav = useNavigate(); const { cart, quote } = t; const [edit, setEdit] = useState<string | null>(null); const [extras, setExtras] = useState(false); const list = useRef<HTMLUListElement>(null);
   // Bring the newest line into view without moving anything else.
@@ -29,6 +35,7 @@ export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan
         {has && !x && <Button small look="quiet" className="min-h-11" icon={<Pause size={18} aria-hidden />} onClick={() => setOpen('hold')}>Hold <Key k={shortcuts.hold} /></Button>}
         {has && <Button look="quiet" aria-label="Clear cart" icon={<Trash2 size={18} aria-hidden />} onClick={onClear} />}
       </div>
+      {cart.customer && <CartKhata customer={cart.customer} />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {x && <Notice className="m-3" title={`Returned goods from ${x.sale.number}: ${cash(x.creditMinor)}`} actions={<Button small icon={<X size={16} aria-hidden />} onClick={() => t.clear()}>Cancel exchange</Button>}>Add the replacement items. Nothing is recorded until you finish.</Notice>}
         {cart.resumed.length > 0 && <Notice tone="warn" className="m-3" title="Changed since this cart was held" actions={<Button small onClick={() => t.set({ resumed: [] })}>Got it</Button>}><ul className="list-disc pl-4">{cart.resumed.map((n) => <li key={n}>{n}</li>)}</ul></Notice>}
@@ -58,7 +65,8 @@ export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan
 const Row = ({ a, b }: { a: string; b: string }) => <div className="flex justify-between text-soft"><span>{a}</span><span className="tab-nums">{b}</span></div>;
 
 function CartLine({ l, q, fresh, short, bad, onEdit, onMore, focusScan }: { l: Line; q: QuoteLine | undefined; fresh: boolean; short: number | null; bad: string | null; onEdit: () => void; onMore: () => void; focusScan: () => void }) {
-  const t = useTill(); const v = l.item; const one = 10 ** v.scale; const [n, again] = useState(0); const serial = v.tracking === 'SERIAL'; const step = v.scale ? Math.max(v.step, 1) : one;
+  const t = useTill(); const v = l.item; const one = 10 ** v.scale; const inBox = l.box ? v.boxQty : null; const [n, again] = useState(0); const serial = v.tracking === 'SERIAL'; const step = inBox ?? (v.scale ? Math.max(v.step, 1) : one); const each = q?.unitPriceMinor ?? v.priceMinor;
+  const by = (box: boolean) => { t.setLine(l.lineId, box ? { box, qty: v.boxQty! * Math.max(1, Math.round(l.qty / v.boxQty!)) } : { box }); again((k) => k + 1); };
   const change = (d: number) => { const next = l.qty + d; if (next <= 0) t.removeLine(l.lineId); else t.setLine(l.lineId, { qty: next }); };
   return (
     <li data-line={l.lineId} className={cx('border-b border-[#e8edeb] border-l-4 px-3 py-2.5', fresh ? 'border-l-accent' : 'border-l-transparent', (short !== null || bad) && 'bg-bad-wash')}>
@@ -67,7 +75,7 @@ function CartLine({ l, q, fresh, short, bad, onEdit, onMore, focusScan }: { l: L
         <div className="min-w-0 flex-1">
           <div className="flex justify-between gap-3"><span className="min-w-0 leading-snug font-semibold break-words">{v.productName}</span><span data-testid="line-total" className="flex-none font-semibold tab-nums">{q ? money(q.totalMinor) : '–'}</span></div>
           <div className="flex flex-wrap items-baseline gap-x-2.5 text-[0.93rem]">{v.optionText && <span className="break-words">{v.optionText}</span>}<span className="code break-all text-soft">{v.sku}</span></div>
-          <div className="flex flex-wrap gap-x-2.5 text-[0.93rem] text-soft tab-nums"><span>{money(q?.unitPriceMinor ?? v.priceMinor)} each</span>{q && ['LIST', 'TIER', 'OVERRIDE'].includes(q.price.source) && <span>{q.price.detail}</span>}{!!q?.feeMinor && <span>{money(q.feeMinor)} service</span>}{!!q?.discountMinor && <span className="text-accent">-{money(q.discountMinor)} {q.promotionName ?? 'discount'}</span>}{!!q?.taxMinor && <span>{money(q.taxMinor)} tax ({percent(q.taxBps)})</span>}</div>
+          <div className="flex flex-wrap gap-x-2.5 text-[0.93rem] text-soft tab-nums"><span>{money(each)} each</span>{inBox && <span>{money(boxPrice(v, each))} a box</span>}{q && ['LIST', 'TIER', 'OVERRIDE'].includes(q.price.source) && <span>{q.price.detail}</span>}{!!q?.feeMinor && <span>{money(q.feeMinor)} service</span>}{!!q?.discountMinor && <span className="text-accent">-{money(q.discountMinor)} {q.promotionName ?? 'discount'}</span>}{!!q?.taxMinor && <span>{money(q.taxMinor)} tax ({percent(q.taxBps)})</span>}</div>
           {l.serials.length > 0 && <div className="text-[0.93rem] text-soft">Serial <span className="code">{l.serials.join(', ')}</span></div>}{l.note && <div className="text-[0.93rem] break-words text-soft">{l.note}</div>}
           {short !== null && <div className="font-medium text-bad">{short <= 0 ? 'Sold out here now' : `Only ${qty(short, v.scale)} available`}</div>}{bad && <div className="font-medium text-bad">{bad}</div>}
         </div>
@@ -75,8 +83,8 @@ function CartLine({ l, q, fresh, short, bad, onEdit, onMore, focusScan }: { l: L
       <div className="mt-1.5 flex items-center gap-1">
         {serial ? <Button small className="min-h-11" icon={<Plus size={17} aria-hidden />} onClick={onMore}>Another unit</Button> : <>
           <Button aria-label={`One less ${v.sku}`} icon={<Minus size={18} aria-hidden />} onClick={() => change(-step)} />
-          <DecimalInput key={n} className="w-20" aria-label={`Quantity of ${v.sku}`} data-qty={l.lineId} scale={v.scale} value={l.qty} onChange={(x) => { if (x && x % v.step === 0) t.setLine(l.lineId, { qty: x }); }} onBlur={() => again((k) => k + 1)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLElement).blur(); focusScan(); } }} />
-          <Button aria-label={`One more ${v.sku}`} icon={<Plus size={18} aria-hidden />} onClick={() => change(step)} />{v.unit !== 'piece' && <span className="ml-1 text-soft">{v.unit}</span>}</>}
+          <DecimalInput key={`${n}${inBox ? 'b' : ''}`} className="w-20" aria-label={`${inBox ? 'Boxes' : 'Quantity'} of ${v.sku}`} data-qty={l.lineId} scale={inBox ? 0 : v.scale} value={inBox ? l.qty / inBox : l.qty} onChange={(x) => { const next = x && inBox ? x * inBox : x; if (next && next % v.step === 0) t.setLine(l.lineId, { qty: next }); }} onBlur={() => again((k) => k + 1)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLElement).blur(); focusScan(); } }} />
+          <Button aria-label={`One more ${v.sku}`} icon={<Plus size={18} aria-hidden />} onClick={() => change(step)} />{v.boxQty ? <select className="input ml-1 w-auto!" aria-label={`Sell ${v.sku} by`} value={inBox ? 'box' : 'each'} onChange={(e) => by(e.target.value === 'box')}><option value="each">{v.unit === 'piece' ? 'Piece' : v.unit}</option><option value="box" disabled={!inBox && v.available < v.boxQty}>Box of {qty(v.boxQty, v.scale)}</option></select> : v.unit !== 'piece' && <span className="ml-1 text-soft">{v.unit}</span>}{inBox && <span className="ml-1 text-soft tab-nums">{plural(l.qty / 10 ** v.scale, v.unit)}</span>}</>}
         <span className="flex-1" />
         <Button small look="quiet" className="min-h-11" icon={<Pencil size={17} aria-hidden />} onClick={onEdit}>Edit</Button>
         <Button look="quiet" aria-label={`Remove ${v.sku}`} icon={<Trash2 size={18} aria-hidden />} onClick={() => t.removeLine(l.lineId)} />
@@ -87,13 +95,14 @@ function CartLine({ l, q, fresh, short, bad, onEdit, onMore, focusScan }: { l: L
 function Finished({ onNext }: { onNext: () => void }) {
   const { receipt: r, exchange } = useTill().finished!; const act = useAction(); const width = useMe().config.receipt.width; const nav = useNavigate(); const [more, setMore] = useState(false); const next = useRef<HTMLButtonElement>(null);
   useEffect(() => { next.current?.focus(); }, []);
-  const big = exchange ? (exchange.differenceMinor === 0 ? 'Nothing to settle' : cash(Math.abs(exchange.differenceMinor))) : cash(r.totals.totalMinor);
+  const onKhata = r.exchange?.creditMinor ?? 0; const drawer = exchange ? exchange.differenceMinor - onKhata : 0; const big = exchange ? (drawer === 0 ? (onKhata ? 'No cash to settle' : 'Nothing to settle') : cash(Math.abs(drawer))) : cash(r.totals.totalMinor); const rows = r.credit || onKhata ? settled(r) : [];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-5" data-testid="finished" role="status">
       <p className="font-medium text-ok">{exchange ? 'Exchange complete' : 'Sale complete'}</p>
       <p className="code text-soft" data-testid="sale-number">{r.number}</p>
-      <div className="mt-3 text-soft">{exchange ? (exchange.differenceMinor > 0 ? 'Difference collected' : exchange.differenceMinor < 0 ? 'Give back' : 'Even swap') : 'Total'}</div><div className="text-3xl font-semibold tab-nums">{big}</div>
-      {r.cashReceivedMinor !== null && <div className="mt-3 rounded-lg bg-page p-4"><div className="flex justify-between text-soft"><span>Cash received</span><span className="tab-nums">{money(r.cashReceivedMinor)}</span></div><div className="mt-1 flex items-baseline justify-between"><span className="font-medium">Change to give</span><span className="text-3xl font-semibold tab-nums">{cash(r.changeMinor)}</span></div></div>}
+      <div className="mt-3 text-soft">{exchange ? (drawer > 0 ? 'Difference collected' : drawer < 0 ? 'Give back' : onKhata ? 'Settled on khata' : 'Even swap') : 'Total'}</div><div className="text-3xl font-semibold tab-nums">{big}</div>
+      {rows.length > 0 && <dl className="mt-3 space-y-1 rounded-lg bg-page p-4" data-testid="finished-khata">{r.customerName && <div className="font-semibold">{r.customerName}</div>}{rows.map(([a, b, strong]) => <div key={a} className={cx('flex justify-between gap-3', strong ? 'text-lg font-semibold' : 'text-soft')}><dt>{a}</dt><dd className="tab-nums">{money(b)}</dd></div>)}</dl>}
+      {r.cashReceivedMinor !== null && !r.credit && <div className="mt-3 rounded-lg bg-page p-4"><div className="flex justify-between text-soft"><span>Cash received</span><span className="tab-nums">{money(r.cashReceivedMinor)}</span></div><div className="mt-1 flex items-baseline justify-between"><span className="font-medium">Change to give</span><span className="text-3xl font-semibold tab-nums">{cash(r.changeMinor)}</span></div></div>}
       <div className="mt-5 grid gap-2"><Button ref={next} look="main" className="min-h-14 text-lg" onClick={onNext}>Next sale</Button><div className="grid grid-cols-2 gap-2"><Button busy={act.busy} onClick={() => act.run(() => printReceipt(r, width))}>Print receipt</Button><Button onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Hide receipt' : 'View or download'}</Button></div><Button look="quiet" icon={<Undo2 size={17} aria-hidden />} onClick={() => void nav(`/cashier/receipts/${r.id}`)}>Open this receipt</Button></div>
       {act.error && <Notice tone="bad" className="mt-3" title="The sale is saved. Printing failed.">{act.error.message}</Notice>}
       {more && <div className="mt-4"><ReceiptPanel v={r} /></div>}

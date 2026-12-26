@@ -147,6 +147,8 @@ docker compose up -d --build
 
 To go back, put the old version in place and rebuild. If the new version has already written records in a newer format, the old one refuses to open them; then restore the backup from step 1.
 
+**Khata is such a format.** After the first khata entry, do not go back to a version from before khata, on your own server or with *Instant Rollback* on Vercel. The old version cannot read the store. Nothing is lost: put the newer version back and it opens again.
+
 ## Monitoring
 
 - `GET /health/live` answers while the program runs. `GET /health/ready` answers 200 only when the store can take sales. It also gives the free disk space and `lowDisk`. Point any uptime monitor at `https://<your site>/health/ready`.

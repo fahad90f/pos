@@ -1,7 +1,9 @@
-import { allocate, cleanText, conflict, invalid, mulDiv, normKey, type Rec, type StockState } from '@pos/contracts';
+import { allocate, cleanText, comboKeyOf, conflict, invalid, mulDiv, normKey, type Rec, type StockState } from '@pos/contracts';
+import { addVariant, resolveOptions } from './catalog.ts';
 import { balanceId } from './state.ts';
 import { addLot, addSerials, balanceOf, extend, postStock, productOf, scaleOf, takeLots, takeSerials } from './stock.ts';
 import { postDrawer, requireOpenShift } from './selling.ts';
+import { creditBalance, customerIds } from './credit.ts';
 import { shiftSummary } from './shifts.ts';
 import { newId, type Tx } from './tx.ts';
 
@@ -111,12 +113,32 @@ export function saveSupplier(tx: Tx, id: string | null, i: { name: string; conta
   const s = id ? tx.update('suppliers', tx.must('suppliers', id, 'Supplier'), { ...i, name, norm }) : tx.put('suppliers', { id: newId('sup'), ...i, name, norm, ...tx.fresh() });
   tx.audit(id ? 'supplier.update' : 'supplier.create', s.id, name); return s;
 }
-export function savePurchaseOrder(tx: Tx, id: string | null, i: { supplierId: string; locationId: string; note: string; expectedOn: string | null; lines: { variantId: string; qty: number; unitCostMinor: number }[] }) {
+/** An order can name an item the store already has, or one it is buying for the first time, such as a new color. */
+export interface OrderLine { variantId?: string | undefined; newItem?: { productId: string; options: Record<string, string>; priceMinor?: number | null | undefined } | undefined; qty: number; unitCostMinor: number }
+/** New items are made together with the order, with no stock. A combination that exists after all is ordered as it is. */
+function orderItems(tx: Tx, lines: OrderLine[]) {
+  const made = new Map<string, number>(); const out = new Map<string, { variantId: string; qty: number; unitCostMinor: number }>();
+  for (const [k, l] of lines.entries()) {
+    let id = l.variantId ?? '';
+    if (l.newItem) {
+      const p = tx.must('products', l.newItem.productId, 'Product'); if (!p.active) throw conflict('INACTIVE_PRODUCT', `${p.name} is archived. Reactivate it before ordering.`);
+      const known = tx.comboOwner(p.id, comboKeyOf(resolveOptions(tx, p, l.newItem.options)));
+      if (known && !tx.get('variants', known)!.active) throw conflict('ITEM_ARCHIVED', `${tx.get('variants', known)!.sku} is archived. Reactivate it before ordering.`);
+      id = known ?? addVariant(tx, p, { options: l.newItem.options, priceMinor: l.newItem.priceMinor ?? null, costMinor: l.unitCostMinor || null }).id; if (!known) made.set(p.id, (made.get(p.id) ?? 0) + 1);
+    }
+    const same = out.get(id); if (!same) { out.set(id, { variantId: id, qty: l.qty, unitCostMinor: l.unitCostMinor }); continue; }
+    if (!l.newItem || same.unitCostMinor !== l.unitCostMinor) throw invalid(`lines.${k}`, `${tx.get('variants', id)?.sku ?? 'An item'} is on this order twice. Combine repeated items into one line.`);
+    same.qty += l.qty;
+  }
+  for (const [pid, items] of made) tx.audit('variant.create', pid, tx.get('products', pid)!.code, { items, from: 'purchase order' });
+  return [...out.values()];
+}
+export function savePurchaseOrder(tx: Tx, id: string | null, i: { supplierId: string; locationId: string; note: string; expectedOn: string | null; lines: OrderLine[] }) {
   const sup = tx.must('suppliers', i.supplierId, 'Supplier'); if (!sup.active) throw conflict('SUPPLIER_INACTIVE', `${sup.name} is archived.`);
   tx.must('locations', i.locationId, 'Location'); if (!i.lines.length) throw invalid('lines', 'Add at least one item.');
-  if (new Set(i.lines.map((l) => l.variantId)).size !== i.lines.length) throw invalid('lines', 'Combine repeated items into one line.');
-  const lines = i.lines.map((l) => { const v = tx.must('variants', l.variantId, 'Item'); if (v.components.length) throw invalid('lines', `${v.sku} is a bundle. Order its components.`); return { id: newId('pl'), variantId: l.variantId, qty: l.qty, accepted: 0, rejected: 0, unitCostMinor: l.unitCostMinor }; });
-  if (id) { const po = tx.must('purchaseOrders', id, 'Purchase order'); if (po.status !== 'DRAFT') throw conflict('PO_LOCKED', 'Only a draft order can be edited.'); return tx.update('purchaseOrders', po, { ...i, lines }); }
+  if (id && tx.must('purchaseOrders', id, 'Purchase order').status !== 'DRAFT') throw conflict('PO_LOCKED', 'Only a draft order can be edited.');
+  const lines = orderItems(tx, i.lines).map((l) => { const v = tx.must('variants', l.variantId, 'Item'); if (v.components.length) throw invalid('lines', `${v.sku} is a bundle. Order its components.`); return { id: newId('pl'), variantId: l.variantId, qty: l.qty, accepted: 0, rejected: 0, unitCostMinor: l.unitCostMinor }; });
+  if (id) return tx.update('purchaseOrders', tx.must('purchaseOrders', id, 'Purchase order'), { ...i, lines });
   const number = tx.docNumber('PO'); const po = tx.put('purchaseOrders', { id: newId('po'), number, ...i, status: 'DRAFT', lines, ...tx.fresh() });
   tx.audit('po.create', po.id, number, { supplier: sup.name, lines: lines.length }); return po;
 }
@@ -192,18 +214,20 @@ export function reverseExpense(tx: Tx, id: string, shiftId: string | null, reaso
 }
 
 /* ---------- Customers ---------- */
-export function saveCustomer(tx: Tx, id: string | null, i: { name: string; phone: string; email: string; address: string; notes: string; priceListId: string | null; marketingConsent: boolean }) {
+export function saveCustomer(tx: Tx, id: string | null, i: { name: string; phone: string; email: string; address: string; notes: string; priceListId: string | null; marketingConsent: boolean; creditLimitMinor?: number | null }) {
   const name = cleanText(i.name); if (!name) throw invalid('name', 'Enter a name.'); if (i.priceListId && !tx.state.settings!.priceLists.some((p) => p.id === i.priceListId)) throw invalid('priceListId', 'Choose a price list from Settings.');
   const c = id ? tx.update('customers', tx.must('customers', id, 'Customer'), { ...i, name }) : tx.put('customers', { id: newId('cus'), ...i, name, active: true, mergedInto: null, ...tx.fresh() });
   tx.audit(id ? 'customer.update' : 'customer.create', c.id, 'Customer'); return c;
 }
-/** Remove personal details but keep the sales they are attached to. */
+/** Remove personal details but keep the sales they are attached to. Whoever still owes, or paid in advance, has to be settled first. */
 export function anonymizeCustomer(tx: Tx, id: string) {
-  const c = tx.must('customers', id, 'Customer'); tx.audit('customer.anonymize', id, 'Customer');
-  return tx.update('customers', c, { name: `Removed customer ${id.slice(-5)}`, phone: '', email: '', address: '', notes: '', marketingConsent: false, active: false });
+  tx.must('customers', id, 'Customer'); if (creditBalance(tx, id)) throw conflict('KHATA_OPEN', 'This customer still has an open khata. Settle it to zero first.'); tx.audit('customer.anonymize', id, 'Customer');
+  for (const x of customerIds(tx.state, id)) tx.update('customers', tx.get('customers', x)!, { name: `Removed customer ${x.slice(-5)}`, phone: '', email: '', address: '', notes: '', marketingConsent: false, active: false });
 }
+/** The receipts and the khata of the duplicate count for the one that stays. */
 export function mergeCustomers(tx: Tx, keepId: string, fromId: string) {
   if (keepId === fromId) throw invalid('fromId', 'Choose two different customers.'); const keep = tx.must('customers', keepId, 'Customer'); const from = tx.must('customers', fromId, 'Customer');
+  if (!keep.active || !from.active) throw conflict('CUSTOMER_GONE', 'One of these customers was already merged or removed.');
   tx.audit('customer.merge', keepId, 'Customer', { from: fromId }); tx.update('customers', from, { active: false, mergedInto: keepId });
   return tx.update('customers', keep, { phone: keep.phone || from.phone, email: keep.email || from.email, address: keep.address || from.address });
 }

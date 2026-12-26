@@ -7,7 +7,7 @@ import { ApiError, api, qs } from '../lib/api.ts';
 import { count, money, plural, priceRange, qty } from '../lib/format.ts';
 import { refreshTopics, useAction, useGet } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
-import { Field, Form, MoneyInput, Pick, Text, Tick } from '../ui/fields.tsx';
+import { Amount, Field, Form, MoneyInput, Pick, Text, Tick } from '../ui/fields.tsx';
 import { Badge, Button, Dialog, Empty, ErrorNote, Loaded, Notice, Swatch, Tabs, Thumb, ask, toast } from '../ui/kit.tsx';
 import { Pager, Table } from '../ui/table.tsx';
 import { ExportMenu, Keep, LocationSelect, Menu, MenuItem, Page, SearchBox, Select, Stat, useFilters, useHome, useLookups } from './common.tsx';
@@ -47,15 +47,16 @@ export function ProductPage() {
 }
 
 /* ---------- Details ---------- */
-const DetailForm = z.object({ name: z.string().trim().min(1, 'Enter a product name.').max(200), description: z.string().max(2000), category: z.string().max(80), brand: z.string().max(80), unit: z.string(), tracking: z.enum(['NONE', 'SERIAL', 'LOT']), taxClass: z.enum(['STANDARD', 'EXEMPT']), favorite: z.boolean(), draft: z.boolean() });
-function Details({ p, reload, saved }: Props & { saved: () => void }) {
+const DetailForm = z.object({ name: z.string().trim().min(1, 'Enter a product name.').max(200), description: z.string().max(2000), category: z.string().max(80), brand: z.string().max(80), unit: z.string(), tracking: z.enum(['NONE', 'SERIAL', 'LOT']), taxClass: z.enum(['STANDARD', 'EXEMPT']), favorite: z.boolean(), draft: z.boolean(), boxQty: z.number().nullable() });
+function Details({ p, scale, reload, saved }: Props & { saved: () => void }) {
   const lk = useLookups(); const me = useMe();
   return (
     <section className="panel max-w-4xl p-5">
-      <Form schema={DetailForm} submit="Save details" defaults={{ name: p.name, description: p.description, category: p.category, brand: p.brand, unit: p.unit, tracking: p.tracking, taxClass: p.taxClass, favorite: p.favorite, draft: p.draft }}
+      <Form schema={DetailForm} submit="Save details" defaults={{ name: p.name, description: p.description, category: p.category, brand: p.brand, unit: p.unit, tracking: p.tracking, taxClass: p.taxClass, favorite: p.favorite, draft: p.draft, boxQty: p.boxQty ?? null }}
         onSubmit={async ({ unit, tracking, ...v }) => { await api.patch(`/products/${p.id}`, { ...v, ...(unit !== p.unit ? { unit } : {}), ...(tracking !== p.tracking ? { tracking } : {}), expectedVersion: p.version }); saved(); toast('Product saved.'); await refreshTopics(['products', 'categories', 'brands']); await reload(); }}>
         {(f) => <><Text name="name" label="Name" /><Text name="description" label="Description" area /><div className="grid gap-4 sm:grid-cols-2"><Suggest label="Category" value={f.watch('category')} onChange={(v) => f.setValue('category', v, { shouldDirty: true })} options={(lk?.categories ?? []).map((c) => c.name)} /><Suggest label="Brand" value={f.watch('brand')} onChange={(v) => f.setValue('brand', v, { shouldDirty: true })} options={(lk?.brands ?? []).map((c) => c.name)} />
-          <Pick name="unit" label="Sold by" options={me.config.units.map((u) => [u.code, u.label])} {...(p.hasHistory ? { hint: 'Fixed, because there is stock history.' } : {})} /><Pick name="tracking" label="Tracking" options={[['NONE', 'Count units only'], ['SERIAL', 'A serial number for every unit'], ['LOT', 'Lots with expiry dates']]} {...(p.hasHistory ? { hint: 'Fixed, because there is stock history.' } : {})} /><Pick name="taxClass" label="Tax" options={[['STANDARD', 'Taxed like other products'], ['EXEMPT', 'Exempt from tax']]} /></div>
+          <Pick name="unit" label="Sold by" options={me.config.units.map((u) => [u.code, u.label])} {...(p.hasHistory ? { hint: 'Fixed, because there is stock history.' } : {})} /><Pick name="tracking" label="Tracking" options={[['NONE', 'Count units only'], ['SERIAL', 'A serial number for every unit'], ['LOT', 'Lots with expiry dates']]} {...(p.hasHistory ? { hint: 'Fixed, because there is stock history.' } : {})} /><Pick name="taxClass" label="Tax" options={[['STANDARD', 'Taxed like other products'], ['EXEMPT', 'Exempt from tax']]} />
+          <Amount name="boxQty" kind="qty" scale={scale} label={p.unit === 'piece' ? 'Pieces in a box' : `One box holds (${p.unit})`} hint="Fill this in if you also sell full boxes. The till then offers Piece and Box." /></div>
           <Tick name="favorite" label="Show in till favorites" /><Tick name="draft" label="Draft, hidden from the till" /></>}
       </Form>
     </section>
@@ -123,7 +124,7 @@ function Inventory({ p, scale }: Props) {
     <div className="space-y-4">
       <section className="panel overflow-hidden"><Table caption="Stock by location" rows={p.stockByLocation} id={(l) => l.id} empty="" cols={[{ key: 'n', label: 'Location', cell: (l) => l.name }, { key: 'q', label: 'Sellable units', num: true, cell: (l) => count(l.stock) }]} /></section>
       <p>{p.incoming ? `${qty(p.incoming, scale)} on order from suppliers. ` : 'Nothing is on order. '}Stock changes only through sales, returns, deliveries, counts and adjustments, so every unit can be traced.</p>
-      <div className="flex flex-wrap gap-2"><Link className="btn" to={`/admin/products/${p.id}?tab=items&stock=low`}>Low items</Link><Link className="btn" to={`/admin/products/${p.id}?tab=items&stock=out`}>Sold-out items</Link><Link className="btn" to={`/admin/stock?q=${encodeURIComponent(p.code)}`}>Stock levels</Link><Link className="btn" to="/admin/stock?tab=adjust">Adjust stock</Link><Link className="btn" to={`/admin/reports/movements?q=${encodeURIComponent(p.code)}`}>Movements</Link></div>
+      <div className="flex flex-wrap gap-2"><Link className="btn btn-main" to={`/admin/stock?tab=product&productId=${p.id}`}>Set the quantities</Link><Link className="btn" to={`/admin/products/${p.id}?tab=items&stock=low`}>Low items</Link><Link className="btn" to={`/admin/products/${p.id}?tab=items&stock=out`}>Sold-out items</Link><Link className="btn" to={`/admin/stock?q=${encodeURIComponent(p.code)}`}>Stock levels</Link><Link className="btn" to="/admin/stock?tab=adjust">Adjust stock</Link><Link className="btn" to={`/admin/reports/movements?q=${encodeURIComponent(p.code)}`}>Movements</Link></div>
     </div>
   );
 }
