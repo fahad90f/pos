@@ -43,6 +43,8 @@ export function postSale(tx: Tx, i: SaleInput): { sale: SaleRec; quote: Quote } 
 
   const id = newId('sale'); const number = tx.docNumber('INV');
   const customer = i.cart.customerId ? tx.get('customers', i.cart.customerId)! : null;
+  // The slip also names what is still open from before, when this sale leaves the khata alone.
+  const owedMinor = customer && !credit ? creditBalance(tx, customer.id) : 0;
   const lines = quote.lines.map((l): SaleLineRec => {
     const { product, variant } = { product: productOf(tx, l.variantId), variant: tx.get('variants', l.variantId)! };
     const lineId = newId('ln'); const base = { locationId: shift.locationId, type: 'SALE' as const, docType: 'SALE', docId: id, docNo: number, lineId };
@@ -63,7 +65,7 @@ export function postSale(tx: Tx, i: SaleInput): { sale: SaleRec; quote: Quote } 
   const sale = tx.put('sales', {
     id, number, lookup: `R${randomBytes(9).toString('hex').toUpperCase()}`, locationId: shift.locationId, registerId: reg.id, registerName: reg.name, shiftId: shift.id, customerId: customer?.id ?? null, customerName: customer?.name ?? null,
     lines, totals: quote.totals, cashReceivedMinor: i.exchangeId ? null : i.cashReceivedMinor, changeMinor: i.exchangeId || i.cashReceivedMinor === null ? 0 : i.cashReceivedMinor - due,
-    couponCode: i.cart.coupon, note: i.cart.note, exchangeId: i.exchangeId ?? null, approvals: i.approvals, overrideReason: i.cart.reason || null, ...(credit ? { credit: { amountMinor: onKhata, beforeMinor: credit.beforeMinor, dueOn: dueOn!, ...(khataNo > 1 ? { khataNo } : {}) } } : {}),
+    couponCode: i.cart.coupon, note: i.cart.note, exchangeId: i.exchangeId ?? null, approvals: i.approvals, overrideReason: i.cart.reason || null, ...(credit ? { credit: { amountMinor: onKhata, beforeMinor: credit.beforeMinor, dueOn: dueOn!, ...(khataNo > 1 ? { khataNo } : {}) } } : {}), ...(owedMinor ? { owedMinor } : {}),
     storeSnapshot: { ...s.store, footer: s.receipt.footer, currency: s.currency.code, decimals: s.currency.decimals, taxName: quote.taxName }, ...tx.posted(),
   });
   if (!i.exchangeId && (due || !credit)) postDrawer(tx, shift.id, 'SALE', due, id, number);

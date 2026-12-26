@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { canonicalJson } from '@pos/contracts';
 import { extend, shortages, unitOf } from './stock.ts';
 import { stamp } from './time.ts';
-import type { View } from './state.ts';
+import { availableOf, type View } from './state.ts';
 
 /*
  * Price resolution order (documented in docs/PRICING.md):
@@ -111,5 +111,5 @@ export function priceCart(view: View, cart: CartRec, o: { now: Date; locationId:
   const unpriced = lines.find((l) => l.price.listMinor === 0);
   if ((overridden || unpriced) && !o.canOverride) needs.push({ action: 'PRICE_OVERRIDE', text: unpriced ? `${unpriced.sku} has no price in the catalog.` : 'A price was changed by hand.' });
   const fingerprint = createHash('sha256').update(canonicalJson({ c: cart, l: lines.map((l) => [l.lineId, l.variantId, l.qty, l.unitPriceMinor, l.discountMinor, l.taxMinor, l.totalMinor, l.promotionId]), t: totals, loc: o.locationId, tax: tax.id })).digest('hex');
-  return { lines, totals, taxName: tax.name, shortages: shortages(view, cart.lines, o.locationId), needs, fingerprint };
+  return { lines, totals, taxName: tax.name, shortages: shortages(view, cart.lines, o.locationId), stock: Object.fromEntries([...totalQty.keys()].map((id) => [id, availableOf(view, id, o.locationId)])), needs, fingerprint };
 }

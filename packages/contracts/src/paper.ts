@@ -11,17 +11,17 @@ export function qtyText(l: { qty: number; scale: number; unit: string; boxQty?: 
 }
 export const balanceRow = (n: number): PaperRow => (n < 0 ? ['Paid in advance', -n, true] : ['Khata balance now', n, true]);
 /** How a receipt was settled: cash, change and khata. */
-export function settled(v: Pick<ReceiptView, 'exchange' | 'credit' | 'cashReceivedMinor' | 'changeMinor' | 'totals'>): PaperRow[] {
+export function settled(v: Pick<ReceiptView, 'exchange' | 'credit' | 'owedMinor' | 'cashReceivedMinor' | 'changeMinor' | 'totals'>): PaperRow[] {
   const out: PaperRow[] = []; const x = v.exchange;
   if (x) {
     out.push([`Returned goods (${x.returnNumber})`, -x.returnTotalMinor]); const drawer = x.differenceMinor - x.creditMinor;
     if (x.creditMinor > 0) out.push(['Put on khata', x.creditMinor]); if (x.creditMinor < 0) out.push(['Taken off khata', -x.creditMinor]);
     if (drawer || !x.creditMinor) out.push([drawer >= 0 ? 'Difference collected' : 'Difference returned', Math.abs(drawer), true]);
-    if (x.balanceMinor !== null) out.push(balanceRow(x.balanceMinor)); return out;
+    if (x.balanceMinor !== null) out.push(balanceRow(x.balanceMinor)); else if (v.owedMinor) out.push(balanceRow(v.owedMinor)); return out;
   }
   const c = v.credit; if (c && v.cashReceivedMinor === null && v.totals.totalMinor > c.amountMinor) out.push(['Paid in cash', v.totals.totalMinor - c.amountMinor]);
   if (v.cashReceivedMinor !== null && !(c && !v.cashReceivedMinor)) out.push(['Cash received', v.cashReceivedMinor], ['Change', v.changeMinor]);
-  if (c) out.push([c.khataNo ? `Put on khata ${c.khataNo}` : 'Put on khata', c.amountMinor, true], c.beforeMinor < 0 ? ['Paid in advance before', -c.beforeMinor] : ['Owed before', c.beforeMinor], balanceRow(c.beforeMinor + c.amountMinor));
+  if (c) out.push([c.khataNo ? `Put on khata ${c.khataNo}` : 'Put on khata', c.amountMinor, true], c.beforeMinor < 0 ? ['Paid in advance before', -c.beforeMinor] : ['Owed before', c.beforeMinor], balanceRow(c.beforeMinor + c.amountMinor)); else if (v.owedMinor) out.push(balanceRow(v.owedMinor));
   return out;
 }
 /** How a return was settled. In an exchange only the difference is settled, so no cash is named here. */

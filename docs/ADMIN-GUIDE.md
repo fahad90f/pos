@@ -97,6 +97,7 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 - Editing goods works the prices out again at today's price. If part was paid at once, that money stays on the khata as received.
 - Goods that were part of an exchange can only be changed with a return at the till.
 - A payment clears the oldest khata first, and is written on the newest one.
+- Every slip with a customer's name also says what they owe on the khata, even when the goods were paid in cash. Without a chosen customer the till cannot know, so choose the customer first.
 - Above the limit a cashier needs an admin's approval, for that exact cart.
 - A sale on khata counts as a sale on the day of the sale. The payment later lowers what the customer owes and is **not** counted as a sale again.
 - When goods come back, the khata is lowered first. Only the rest is paid out.

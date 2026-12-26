@@ -470,7 +470,7 @@
        "application/json": {
         "example": {
          "user": {
-          "id": "usr_my4b24dp4dbdps192v0h",
+          "id": "usr_my4c2zhtm88r3ampmf9p",
           "username": "owner",
           "name": "Olive Owner",
           "role": "ADMIN",
@@ -2140,7 +2140,7 @@
         "example": {
          "items": [
           {
-           "productId": "p_my4b24jmp73g3ycyade8",
+           "productId": "p_my4c2zniwdgzebgtvz5m",
            "code": "TEE-01",
            "name": "Everyday Tee",
            "category": "Apparel",
@@ -2260,8 +2260,8 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "v_my4b24jn527dw43ntdxk",
-         "productId": "p_my4b24jmp73g3ycyade8",
+         "id": "v_my4c2znjvt58n5map8ze",
+         "productId": "p_my4c2zniwdgzebgtvz5m",
          "productName": "Everyday Tee",
          "sku": "TEE-BLK-M",
          "barcode": "0000001001",
@@ -2489,7 +2489,7 @@
        "application/json": {
         "example": {
          "product": {
-          "id": "p_my4b24jmp73g3ycyade8",
+          "id": "p_my4c2zniwdgzebgtvz5m",
           "code": "TEE-01",
           "name": "Everyday Tee",
           "imageId": null
@@ -2497,8 +2497,8 @@
          "matches": 4,
          "variants": [
           {
-           "id": "v_my4b24jn527dw43ntdxk",
-           "productId": "p_my4b24jmp73g3ycyade8",
+           "id": "v_my4c2znjvt58n5map8ze",
+           "productId": "p_my4c2zniwdgzebgtvz5m",
            "productName": "Everyday Tee",
            "sku": "TEE-BLK-M",
            "barcode": "0000001001",
@@ -2521,8 +2521,8 @@
            "boxQty": null
           },
           {
-           "id": "v_my4b24jnd4dpc43a45wy",
-           "productId": "p_my4b24jmp73g3ycyade8",
+           "id": "v_my4c2znkw0jgchq81gfk",
+           "productId": "p_my4c2zniwdgzebgtvz5m",
            "productName": "Everyday Tee",
            "sku": "TEE-BLK-L",
            "barcode": "0000001002",
@@ -2547,19 +2547,19 @@
          ],
          "options": [
           {
-           "attributeId": "at_my4b24jmsrdr5v6zesp8",
+           "attributeId": "at_my4c2zni18brhxp6vxd5",
            "key": "color",
            "label": "Color",
            "values": [
             {
-             "id": "ov_my4b24jmhedm1a9aqank",
+             "id": "ov_my4c2znj4ff5e5x7ch4a",
              "label": "Black",
              "swatch": null,
              "count": 2,
              "inStock": 2
             },
             {
-             "id": "ov_my4b24jnx1d4d98g6c43",
+             "id": "ov_my4c2znketmjhkwdkqdg",
              "label": "Navy",
              "swatch": null,
              "count": 2,
@@ -2568,19 +2568,19 @@
            ]
           },
           {
-           "attributeId": "at_my4b24jm9f2mcax8jkah",
+           "attributeId": "at_my4c2znit84c8qs87mep",
            "key": "size",
            "label": "Size",
            "values": [
             {
-             "id": "ov_my4b24jmav5pqqk8z1ej",
+             "id": "ov_my4c2znjzgshqfwzhd0j",
              "label": "M",
              "swatch": null,
              "count": 2,
              "inStock": 2
             },
             {
-             "id": "ov_my4b24jnwkrz8zn7vk13",
+             "id": "ov_my4c2znkagfcs8a6y0r8",
              "label": "L",
              "swatch": null,
              "count": 1,
@@ -4260,8 +4260,8 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "v_my4b24jn527dw43ntdxk",
-         "productId": "p_my4b24jmp73g3ycyade8",
+         "id": "v_my4c2znjvt58n5map8ze",
+         "productId": "p_my4c2zniwdgzebgtvz5m",
          "productCode": "TEE-01",
          "productName": "Everyday Tee",
          "sku": "TEE-BLK-M",
@@ -12568,8 +12568,8 @@
          "lines": [
           {
            "lineId": "l1",
-           "variantId": "v_my4b24jn527dw43ntdxk",
-           "productId": "p_my4b24jmp73g3ycyade8",
+           "variantId": "v_my4c2znjvt58n5map8ze",
+           "productId": "p_my4c2zniwdgzebgtvz5m",
            "sku": "TEE-BLK-M",
            "productName": "Everyday Tee",
            "optionText": "Black / M / Cotton / Regular",
@@ -12623,10 +12623,13 @@
          },
          "taxName": "No tax",
          "shortages": [],
+         "stock": {
+          "v_my4c2znjvt58n5map8ze": 12
+         },
          "needs": [],
-         "fingerprint": "d1e18cd53771537597ed5b40c2a988f7c6537ce0e31278dc3d3ae32c6531589c",
-         "quoteId": "quote_my4b24l4p8rmqs3t6ya9",
-         "expiresAt": "2026-12-26T11:17:29.272Z"
+         "fingerprint": "bb3f11b606a668a72daa2129ea5b912efe7cdef16147efb620f9b196c57d6dfa",
+         "quoteId": "quote_my4c2zp24hr5kyc0z1c8",
+         "expiresAt": "2026-12-26T11:46:09.206Z"
         }
        }
       }
@@ -12780,10 +12783,10 @@
        "application/json": {
         "example": {
          "receipt": {
-          "id": "sale_my4b24l79rj7fgdzqtts",
+          "id": "sale_my4c2zp59qgt397v18j7",
           "number": "MAIN-2026-000001",
-          "lookup": "R798AF2BC5C87E2052A",
-          "at": "2026-12-26T10:57:29.274Z",
+          "lookup": "R2A8E17B83D8D215A12",
+          "at": "2026-12-26T11:26:09.208Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -12806,6 +12809,7 @@
           "cashReceivedMinor": 200000,
           "changeMinor": 41000,
           "credit": null,
+          "owedMinor": 0,
           "customerId": null,
           "store": {
            "name": "Field & Co",
@@ -12826,8 +12830,8 @@
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my4b24l718h7wepb8jhz",
-            "variantId": "v_my4b24jn527dw43ntdxk",
+            "id": "ln_my4c2zp5qxqeqb3vcpvj",
+            "variantId": "v_my4c2znjvt58n5map8ze",
             "sku": "TEE-BLK-M",
             "productName": "Everyday Tee",
             "optionText": "Black / M / Cotton / Regular",
@@ -12856,7 +12860,7 @@
          },
          "stock": [
           {
-           "variantId": "v_my4b24jn527dw43ntdxk",
+           "variantId": "v_my4c2znjvt58n5map8ze",
            "available": 11
           }
          ]
@@ -13007,9 +13011,9 @@
         "example": {
          "items": [
           {
-           "id": "sale_my4b24ms919ncw6tgsss",
+           "id": "sale_my4c2zqkfvrvs9y85tfm",
            "number": "MAIN-2026-000002",
-           "at": "2026-12-26T10:57:29.332Z",
+           "at": "2026-12-26T11:26:09.260Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 676200,
@@ -13019,9 +13023,9 @@
            "registerName": "Register 1"
           },
           {
-           "id": "sale_my4b24l79rj7fgdzqtts",
+           "id": "sale_my4c2zp59qgt397v18j7",
            "number": "MAIN-2026-000001",
-           "at": "2026-12-26T10:57:29.274Z",
+           "at": "2026-12-26T11:26:09.208Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 159000,
@@ -13143,13 +13147,13 @@
         "example": {
          "status": "COMMITTED",
          "result": {
-          "saleId": "sale_my4b24l79rj7fgdzqtts"
+          "saleId": "sale_my4c2zp59qgt397v18j7"
          },
          "receipt": {
-          "id": "sale_my4b24l79rj7fgdzqtts",
+          "id": "sale_my4c2zp59qgt397v18j7",
           "number": "MAIN-2026-000001",
-          "lookup": "R798AF2BC5C87E2052A",
-          "at": "2026-12-26T10:57:29.274Z",
+          "lookup": "R2A8E17B83D8D215A12",
+          "at": "2026-12-26T11:26:09.208Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -13172,6 +13176,7 @@
           "cashReceivedMinor": 200000,
           "changeMinor": 41000,
           "credit": null,
+          "owedMinor": 0,
           "customerId": null,
           "store": {
            "name": "Field & Co",
@@ -13192,8 +13197,8 @@
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my4b24l718h7wepb8jhz",
-            "variantId": "v_my4b24jn527dw43ntdxk",
+            "id": "ln_my4c2zp5qxqeqb3vcpvj",
+            "variantId": "v_my4c2znjvt58n5map8ze",
             "sku": "TEE-BLK-M",
             "productName": "Everyday Tee",
             "optionText": "Black / M / Cotton / Regular",
@@ -13438,10 +13443,10 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "sale_my4b24ms919ncw6tgsss",
+         "id": "sale_my4c2zqkfvrvs9y85tfm",
          "number": "MAIN-2026-000002",
-         "lookup": "R2BD1451FC12E8A02FE",
-         "at": "2026-12-26T10:57:29.332Z",
+         "lookup": "R7B134066894A1EE78D",
+         "at": "2026-12-26T11:26:09.260Z",
          "businessDate": "2026-12-26",
          "offset": "+05:00",
          "registerName": "Register 1",
@@ -13464,6 +13469,7 @@
          "cashReceivedMinor": 1000000,
          "changeMinor": 323800,
          "credit": null,
+         "owedMinor": 0,
          "customerId": null,
          "store": {
           "name": "Field & Co",
@@ -13484,8 +13490,8 @@
          "locationId": "MAIN",
          "lines": [
           {
-           "id": "ln_my4b24msw4qpvpbmsjab",
-           "variantId": "v_my4b24jn527dw43ntdxk",
+           "id": "ln_my4c2zqkna49dk1wkcd2",
+           "variantId": "v_my4c2znjvt58n5map8ze",
            "sku": "TEE-BLK-M",
            "productName": "Everyday Tee",
            "optionText": "Black / M / Cotton / Regular",
@@ -13507,8 +13513,8 @@
            "boxQty": null
           },
           {
-           "id": "ln_my4b24msyj8gqc4rnmpt",
-           "variantId": "v_my4b24jo8m80ww7pq6m0",
+           "id": "ln_my4c2zqk7ky6w0x1xyfq",
+           "variantId": "v_my4c2znk4bx4ez4zwvh0",
            "sku": "FLASK-SAGE",
            "productName": "Trail Flask",
            "optionText": "Sage / Steel",
@@ -14560,7 +14566,7 @@
          },
          "lines": [
           {
-           "saleLineId": "ln_my4b24msw4qpvpbmsjab",
+           "saleLineId": "ln_my4c2zqkna49dk1wkcd2",
            "qty": 1,
            "totalMinor": 143100
           }
@@ -14568,7 +14574,7 @@
          "windowExpired": false,
          "customer": null,
          "needsApproval": false,
-         "subject": "3127bdf2a72063d79461638ff25a4261c23227e7a98a8362866c7f2e4a099786"
+         "subject": "86f341da8f9aa40d77441c5c68d8ea1088d28bf7027f382d582e1306ff1ad43d"
         }
        }
       }
@@ -14748,12 +14754,12 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "ret_my4b24n39pdvqqs3a6j5",
+         "id": "ret_my4c2zqv1nkg3tnt3de9",
          "number": "MAIN-RET-2026-000001",
-         "at": "2026-12-26T10:57:29.342Z",
+         "at": "2026-12-26T11:26:09.271Z",
          "offset": "+05:00",
          "saleNumber": "MAIN-2026-000002",
-         "saleId": "sale_my4b24ms919ncw6tgsss",
+         "saleId": "sale_my4c2zqkfvrvs9y85tfm",
          "cashierName": "Olive Owner",
          "lines": [
           {
@@ -14981,24 +14987,24 @@
        "application/json": {
         "example": {
          "exchange": {
-          "id": "exc_my4b24nb85jb1f4ejb39",
-          "saleId": "sale_my4b24l79rj7fgdzqtts",
-          "returnId": "ret_my4b24nc5p0y6bv7y1v6",
-          "newSaleId": "sale_my4b24nc2cdqzdnnqncr",
+          "id": "exc_my4c2zr4k4nnz5mnskrd",
+          "saleId": "sale_my4c2zp59qgt397v18j7",
+          "returnId": "ret_my4c2zr4cbm5hst4xjcq",
+          "newSaleId": "sale_my4c2zr4c2wh9wahvyy6",
           "returnTotalMinor": 159000,
           "newTotalMinor": 255000,
           "differenceMinor": 96000,
-          "at": "2026-12-26T10:57:29.351Z",
+          "at": "2026-12-26T11:26:09.280Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
-          "actorId": "usr_my4b24dp4dbdps192v0h",
+          "actorId": "usr_my4c2zhtm88r3ampmf9p",
           "actorName": "Olive Owner"
          },
          "receipt": {
-          "id": "sale_my4b24nc2cdqzdnnqncr",
+          "id": "sale_my4c2zr4c2wh9wahvyy6",
           "number": "MAIN-2026-000003",
-          "lookup": "R87F885162A503CB3C4",
-          "at": "2026-12-26T10:57:29.351Z",
+          "lookup": "R3C9924B51211E8F548",
+          "at": "2026-12-26T11:26:09.280Z",
           "businessDate": "2026-12-26",
           "offset": "+05:00",
           "registerName": "Register 1",
@@ -15021,6 +15027,7 @@
           "cashReceivedMinor": null,
           "changeMinor": 0,
           "credit": null,
+          "owedMinor": 0,
           "customerId": null,
           "store": {
            "name": "Field & Co",
@@ -15037,12 +15044,12 @@
           },
           "note": "",
           "copies": 0,
-          "exchangeId": "exc_my4b24nb85jb1f4ejb39",
+          "exchangeId": "exc_my4c2zr4k4nnz5mnskrd",
           "locationId": "MAIN",
           "lines": [
            {
-            "id": "ln_my4b24ncmq5v3hx72p5t",
-            "variantId": "v_my4b24jo8m80ww7pq6m0",
+            "id": "ln_my4c2zr4xfwrzp37zggc",
+            "variantId": "v_my4c2znk4bx4ez4zwvh0",
             "sku": "FLASK-SAGE",
             "productName": "Trail Flask",
             "optionText": "Sage / Steel",
@@ -15076,12 +15083,12 @@
           "returnableUntil": "2027-01-09"
          },
          "return": {
-          "id": "ret_my4b24nc5p0y6bv7y1v6",
+          "id": "ret_my4c2zr4cbm5hst4xjcq",
           "number": "MAIN-RET-2026-000002",
-          "at": "2026-12-26T10:57:29.351Z",
+          "at": "2026-12-26T11:26:09.280Z",
           "offset": "+05:00",
           "saleNumber": "MAIN-2026-000001",
-          "saleId": "sale_my4b24l79rj7fgdzqtts",
+          "saleId": "sale_my4c2zp59qgt397v18j7",
           "cashierName": "Olive Owner",
           "lines": [
            {
@@ -15116,7 +15123,7 @@
            "taxName": "No tax"
           },
           "copies": 0,
-          "exchangeId": "exc_my4b24nb85jb1f4ejb39",
+          "exchangeId": "exc_my4c2zr4k4nnz5mnskrd",
           "credit": null,
           "customerName": null
          }
@@ -15267,12 +15274,12 @@
       "content": {
        "application/json": {
         "example": {
-         "id": "shf_my4b24kthekwfn88xrg3",
+         "id": "shf_my4c2zorc3p7h0zfaq87",
          "number": "MAIN-SHF-2026-000001",
          "status": "OPEN",
-         "operatorId": "usr_my4b24dp4dbdps192v0h",
+         "operatorId": "usr_my4c2zhtm88r3ampmf9p",
          "operatorName": "Olive Owner",
-         "openedAt": "2026-12-26T10:57:29.261Z",
+         "openedAt": "2026-12-26T11:26:09.195Z",
          "openingMinor": 500000,
          "registerId": "reg_01",
          "registerName": "Register 1"
@@ -18543,13 +18550,13 @@
          "stockValue": 3768000,
          "topItems": [
           {
-           "id": "p_my4b24joq6ddpmwchskx",
+           "id": "p_my4c2znkbcw5wf3xma50",
            "label": "Trail Flask",
            "net": 510000,
            "qty": 2
           },
           {
-           "id": "p_my4b24jmp73g3ycyade8",
+           "id": "p_my4c2zniwdgzebgtvz5m",
            "label": "Everyday Tee",
            "net": 143100,
            "qty": 1
@@ -18557,11 +18564,11 @@
          ],
          "openShifts": [
           {
-           "id": "shf_my4b24kthekwfn88xrg3",
+           "id": "shf_my4c2zorc3p7h0zfaq87",
            "number": "MAIN-SHF-2026-000001",
            "register": "Register 1",
            "operator": "Olive Owner",
-           "openedAt": "2026-12-26T10:57:29.261Z",
+           "openedAt": "2026-12-26T11:26:09.195Z",
            "status": "OPEN"
           }
          ],
@@ -18569,9 +18576,9 @@
          "khata": null,
          "recent": [
           {
-           "id": "sale_my4b24nc2cdqzdnnqncr",
+           "id": "sale_my4c2zr4c2wh9wahvyy6",
            "number": "MAIN-2026-000003",
-           "at": "2026-12-26T10:57:29.351Z",
+           "at": "2026-12-26T11:26:09.280Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 255000,
@@ -18581,9 +18588,9 @@
            "registerName": "Register 1"
           },
           {
-           "id": "sale_my4b24ms919ncw6tgsss",
+           "id": "sale_my4c2zqkfvrvs9y85tfm",
            "number": "MAIN-2026-000002",
-           "at": "2026-12-26T10:57:29.332Z",
+           "at": "2026-12-26T11:26:09.260Z",
            "cashierName": "Olive Owner",
            "customerName": null,
            "totalMinor": 676200,
@@ -22709,30 +22716,30 @@
         "example": {
          "items": [
           {
-           "id": "aud_my4b24nh4nehkmhkfxj9",
-           "at": "2026-12-26T10:57:29.357Z",
-           "actorId": "usr_my4b24dp4dbdps192v0h",
+           "id": "aud_my4c2zr9jf8csvzqm4hh",
+           "at": "2026-12-26T11:26:09.285Z",
+           "actorId": "usr_my4c2zhtm88r3ampmf9p",
            "actorName": "Olive Owner",
            "action": "drawer.paid_out",
-           "target": "shf_my4b24kthekwfn88xrg3",
+           "target": "shf_my4c2zorc3p7h0zfaq87",
            "targetLabel": "MAIN-SHF-2026-000001",
            "outcome": "OK",
-           "requestId": "c0e6233a-3a2c-4ef3-9542-c331bd823502",
+           "requestId": "fb49b923-5f5d-4b90-8c68-2c232277c105",
            "details": {
             "amountMinor": 50000,
             "reason": "Tea and water"
            }
           },
           {
-           "id": "aud_my4b24ncqy0wzrtmh6kv",
-           "at": "2026-12-26T10:57:29.351Z",
-           "actorId": "usr_my4b24dp4dbdps192v0h",
+           "id": "aud_my4c2zr4qp0aqqmzy04b",
+           "at": "2026-12-26T11:26:09.280Z",
+           "actorId": "usr_my4c2zhtm88r3ampmf9p",
            "actorName": "Olive Owner",
            "action": "exchange.post",
-           "target": "exc_my4b24nb85jb1f4ejb39",
+           "target": "exc_my4c2zr4k4nnz5mnskrd",
            "targetLabel": "MAIN-2026-000003",
            "outcome": "OK",
-           "requestId": "fc468aaa-a14a-4397-8257-9bf4a3d84cd1",
+           "requestId": "0e88ce2f-7db5-4cd4-ac26-60ef5eeca74a",
            "details": {
             "returned": "MAIN-RET-2026-000002",
             "differenceMinor": 96000
@@ -23299,16 +23306,16 @@
           "replayed": 0,
           "snapshot": 0,
           "warnings": [],
-          "ms": 17
+          "ms": 9
          },
          "uptimeSeconds": 1,
          "node": "v22.24.0",
          "memoryMb": {
-          "rss": 149,
-          "heap": 41,
-          "peakRss": 168
+          "rss": 148,
+          "heap": 44,
+          "peakRss": 164
          },
-         "freeMb": 54085,
+         "freeMb": 54078,
          "lowDisk": false,
          "store": "files",
          "counts": {
@@ -23360,10 +23367,10 @@
            "max": 0.04
           },
           "commitMs": {
-           "p50": 2.88,
-           "p95": 9.51,
-           "p99": 9.51,
-           "max": 9.51
+           "p50": 2.18,
+           "p95": 6.77,
+           "p99": 6.77,
+           "max": 6.77
           }
          }
         }

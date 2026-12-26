@@ -58,7 +58,7 @@ export function TillProvider({ children }: { children: ReactNode }) {
   const current = !!quote.data && !quote.isPlaceholderData && !quote.isError;
 
   // Another register may have sold an item: refresh what this cart shows without touching its lines.
-  const shown = quote.data; useEffect(() => { if (!shown || !current) return; const short = new Map(shown.shortages.map((s) => [s.variantId, s.available])); if (!short.size) return; update((c) => (c.lines.some((l) => short.has(l.item.id) && short.get(l.item.id) !== l.item.available) ? { ...c, lines: c.lines.map((l) => (short.has(l.item.id) ? { ...l, item: { ...l.item, available: short.get(l.item.id)! } } : l)) } : c)); }, [shown, current, update]);
+  const shown = quote.data; useEffect(() => { if (!shown || !current) return; const at = (l: Line) => shown.stock[l.item.id] ?? l.item.available; update((c) => (c.lines.some((l) => at(l) !== l.item.available) ? { ...c, lines: c.lines.map((l) => ({ ...l, item: { ...l.item, available: at(l) } })) } : c)); }, [shown, current, update]);
 
   const value = useMemo<TillApi>(() => {
     const set = (patch: Partial<CartState>) => update((c) => ({ ...c, ...patch }));

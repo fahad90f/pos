@@ -21,6 +21,7 @@ How khata works:
 - **Payments settle the oldest bill first.** That decides which bills are late.
 - **Returns lower the khata first**, so nobody gets cash for goods they have not paid for.
 - **Goods given from the khata page are an ordinary sale** by "Back office", without a shift and wholly on khata. So stock, revenue, tax and receipts need no second set of rules.
+- **The balance on a slip is saved with the sale**, so a reprint shows what was owed that day, not today.
 - **A second khata is a new page, not a second debt.** The balance, the limit and the due dates belong to the customer. Payments clear the oldest bill first, whichever khata it is on.
 - **Delete and Edit never remove a record.** Delete writes the opposite entry; for goods that is a return of everything that was left. Edit does the same and then writes the right version, which takes the old date, due date and place in the khata. Neither is counted twice, and the wrong version stays readable.
 

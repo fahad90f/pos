@@ -127,7 +127,8 @@ export const Sale = z.object({
   customerId: z.string().nullable(), customerName: z.string().nullable(), lines: z.array(SaleLine).min(1).max(500), totals: Totals,
   cashReceivedMinor: nonNeg.nullable(), changeMinor: nonNeg, couponCode: z.string().nullable(), note: text(300), exchangeId: z.string().nullable(),
   storeSnapshot: z.object({ name: z.string(), address: z.string(), phone: z.string(), email: z.string(), logoMediaId: z.string().nullable(), registrationFields: z.array(z.object({ label: z.string(), value: z.string() })), returnPolicy: z.string(), footer: z.string(), currency: z.string(), decimals: nonNeg, taxName: z.string() }),
-  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day, /** Which khata of the customer it went on. Absent means the first. */ khataNo: z.number().int().min(2).optional() }).optional(), ...posted,
+  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day, /** Which khata of the customer it went on. Absent means the first. */ khataNo: z.number().int().min(2).optional() }).optional(),
+  /** What the customer owed on the khata when none of this sale went on it, for the slip. Below zero is paid in advance. Absent when there was nothing. */ owedMinor: money.optional(), ...posted,
 });
 export const DISPOSITIONS = ['sellable', 'damaged', 'quarantine'] as const;
 export const ReturnLine = z.object({

@@ -61,7 +61,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "IDEMPOTENCY_REUSE",
   "message": "This request key was already used for something else.",
-  "requestId": "bf87f6f8-c499-4c30-a21b-abad08732e80"
+  "requestId": "20e6856e-69c7-428b-abbf-b6923d760aba"
 }
 ```
 
@@ -71,7 +71,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "VALIDATION",
   "message": "Enter 0 or more.",
-  "requestId": "541875b2-108b-446c-90bc-df84be4cb579",
+  "requestId": "319791f5-765c-48fd-b9e8-29f085f56852",
   "fields": [
     {
       "path": "openingMinor",
@@ -87,7 +87,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "SIGNED_OUT",
   "message": "Sign in to continue.",
-  "requestId": "30011c37-985b-476b-b047-c85b238b022a"
+  "requestId": "25b51ffe-4406-4606-aa2c-470551008c6a"
 }
 ```
 
@@ -97,7 +97,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "FORBIDDEN",
   "message": "You do not have permission to do this.",
-  "requestId": "fdd24a49-82b0-40e6-ba75-7a1605e1f2de"
+  "requestId": "a88bb711-679b-4592-842f-0ed779e60675"
 }
 ```
 
@@ -107,9 +107,9 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "STALE",
   "message": "TEE-BLK-M was changed by someone else. Reload to see the latest version.",
-  "requestId": "4484ba33-9bfa-40e8-b128-5ff7d5dd6089",
+  "requestId": "ad09f196-f789-4fc5-8968-ec097dec5d0f",
   "details": {
-    "variantId": "v_my4b24jn527dw43ntdxk",
+    "variantId": "v_my4c2znjvt58n5map8ze",
     "version": 1
   }
 }

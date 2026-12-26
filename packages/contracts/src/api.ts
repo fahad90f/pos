@@ -12,6 +12,7 @@ export interface QuoteLine {
 export interface Need { action: 'DISCOUNT' | 'PRICE_OVERRIDE' | 'CREDIT_LIMIT'; text: string }
 export interface Quote {
   lines: QuoteLine[]; totals: TotalsRec; taxName: string; shortages: { variantId: string; sku: string; available: number; requested: number }[]; needs: Need[];
+  /** What can be sold of each item in the cart, before this cart is taken off. */ stock: Record<string, number>;
   /** Digest of everything that affects what the customer pays. Approvals and sales are bound to it. */
   fingerprint: string;
 }
@@ -47,7 +48,7 @@ export interface AdminVariantRow { id: string; productId: string; productCode: s
 export interface ReceiptLine { id: string; variantId: string; sku: string; productName: string; optionText: string; qty: number; scale: number; unit: string; unitPriceMinor: number; grossMinor: number; discountMinor: number; taxMinor: number; netMinor: number; totalMinor: number; note: string; feeMinor: number; serials: string[]; promotionName: string | null; returned: number; tracking: string; boxQty: number | null }
 export interface ReceiptView {
   id: string; number: string; lookup: string; at: string; businessDate: string; offset: string; registerName: string; cashierName: string; customerName: string | null; lines: ReceiptLine[]; totals: TotalsRec; taxLines: { label: string; netMinor: number; taxMinor: number }[];
-  cashReceivedMinor: number | null; changeMinor: number; /** The part put on the khata, with the balance before it. */ credit: { amountMinor: number; beforeMinor: number; dueOn: string; khataNo?: number | undefined } | null; customerId: string | null; store: Rec<'sales'>['storeSnapshot']; note: string; copies: number; exchangeId: string | null; exchange: { returnNumber: string; returnTotalMinor: number; differenceMinor: number; creditMinor: number; balanceMinor: number | null } | null;
+  cashReceivedMinor: number | null; changeMinor: number; /** The part put on the khata, with the balance before it. */ credit: { amountMinor: number; beforeMinor: number; dueOn: string; khataNo?: number | undefined } | null; /** What the customer still owed on the khata when none of this sale went on it. 0 when nothing, below zero when paid in advance. */ owedMinor: number; customerId: string | null; store: Rec<'sales'>['storeSnapshot']; note: string; copies: number; exchangeId: string | null; exchange: { returnNumber: string; returnTotalMinor: number; differenceMinor: number; creditMinor: number; balanceMinor: number | null } | null;
   returns: { id: string; number: string; at: string; totalMinor: number; reason: string; exchange: boolean; newSaleId: string | null }[]; locationId: string; windowExpired: boolean; returnableUntil: string;
 }
 export interface ReturnView { id: string; number: string; at: string; offset: string; saleNumber: string; saleId: string; cashierName: string; lines: { sku: string; productName: string; optionText: string; qty: number; scale: number; totalMinor: number; disposition: string }[]; totals: TotalsRec; reason: string; store: Rec<'sales'>['storeSnapshot']; copies: number; exchangeId: string | null; /** The part taken off the khata instead of given back in cash. */ credit: { amountMinor: number; beforeMinor: number } | null; customerName: string | null }

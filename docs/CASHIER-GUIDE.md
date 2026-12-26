@@ -11,7 +11,7 @@
 
 1. Scan the item. Scan it again for a second one, or press `F4` and type the quantity.
 2. No barcode? Press `F2` and type a few words, such as *tee black m*. Then pick the options. An option you cannot choose does not exist; "sold out" means it exists but there is none left.
-3. Some goods come in boxes. Choose **Box** before you add them, or on the line in the cart, and the till counts the pieces.
+3. Some goods come in boxes. Choose **Box** before you add them, or on the line in the cart, and the till counts the pieces. Every line in the cart says how many are available, and how many remain after this sale.
 4. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
 5. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
 6. Print, then press `Enter` for the next customer.
@@ -34,6 +34,8 @@
 3. Above their limit the till asks for an admin, who approves it on your screen.
 
 **From their khata page** you can also press **Add products**. The till opens with that customer already chosen, and the payment screen starts on Khata. If they have more than one khata, the goods go on the newest one.
+
+**If they pay in cash but still owe from before**, the payment screen, the finished sale and the slip all show it: *Khata balance now*. That cash is only for the new goods. To take money for the khata, use **Receive** as below.
 
 **When they come to pay**, open **Khata**, find the name and press **Receive**. Put the cash in the drawer and give them the slip. This is not a sale, so do not scan anything.
 

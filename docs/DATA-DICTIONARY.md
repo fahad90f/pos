@@ -389,6 +389,7 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `approvals` | list of { id, action, approverId, approverName, reason } | Admin approvals used |
 | `overrideReason` | string or null |  |
 | `credit` | { amountMinor, beforeMinor, dueOn, khataNo } |  |
+| `owedMinor` | integer | Money in minor units (paisa) |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |

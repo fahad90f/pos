@@ -4,9 +4,9 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **152 of 152 passed** in 15 files |
-| Browser, `npm run test:e2e` | **120 of 120 passed** |
-| The same with every store in a database | 113 of 113 and 120 of 120 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **154 of 154 passed** in 15 files |
+| Browser, `npm run test:e2e` | **121 of 121 passed** |
+| The same with every store in a database | 115 of 115 and 121 of 121 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
@@ -57,6 +57,7 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | A24 | Reports against ledgers | Pass, in part | `selling`, `stock`, `backup`, `khata`: cash, khata, sales paid partly on khata, refunds, split lines and expenses agree. Card payments and store credit do not apply. |
 | Added | Khata: limits, approval, payments, returns, merging, undoing | Pass | `khata` on the server and on screen. A payment never counts as a sale. |
 | Added | Khata: goods without the till, a second khata, products taken, editing and deleting | Pass | `khata-books` on the server, `khata` on screen. Stock, the drawer and the balance follow an edited or deleted entry, also after a restart and a merge. |
+| Added | The khata balance on the slip of a cash sale, stock on every cart line | Pass | `khata` on the server and on screen. A reprint after a payment still says what was owed on the day of the sale. |
 | Added | Boxes and types with their own price | Pass | `boxes`, `khata`: a box and twelve pieces come out of one stock and cost the same |
 | Added | One order with many colors | Pass | `stock`, `orders`: 3,360 pieces split by color, new colors included. Stock changes only on receiving, for exactly those items. |
 | Added | Stock of every color in one list | Pass | `quantities`: 640 colors saved together; a lower number is confirmed first |
