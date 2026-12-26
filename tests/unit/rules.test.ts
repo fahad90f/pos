@@ -25,7 +25,7 @@ describe('money', () => {
 describe('codes and options', () => {
   it('keeps barcode text and compares names loosely', () => { expect(cleanBarcode(' 0000001001\r')).toBe('0000001001'); expect(normKey('  Navy   BLUE ')).toBe(normKey('navy blue')); expect(gtinValid('4006381333931')).toBe(true); expect(gtinValid('4006381333932')).toBe(false); });
   it('gives the same key whatever the option order', () => expect(comboKeyOf({ a: '1', b: '2' })).toBe(comboKeyOf({ b: '2', a: '1' })));
-  it('suggests a mapping and finds a header in row 6', () => { expect(suggestMapping(['Colour', 'option:Capacity', 'Sale Rate', 'Mystery']).map((c) => c.field)).toEqual(['option:color', 'option:capacity', 'price', '']); expect(detectHeader([{ n: 2, c: ['', 'Product catalog import'] }, { n: 6, c: ['', 'product_code', 'sku', 'price'] }])).toBe(6); });
+  it('suggests a mapping and finds a header in row 6', () => { expect(suggestMapping(['Colour', 'Colour Code', 'option:Capacity', 'Sale Rate', 'Mystery']).map((c) => c.field)).toEqual(['option:color', 'option:color_code', 'option:capacity', 'price', '']); expect(detectHeader([{ n: 2, c: ['', 'Product catalog import'] }, { n: 6, c: ['', 'product_code', 'sku', 'price'] }])).toBe(6); });
 });
 describe('business days', () => { it('changes day at local midnight', () => { expect(stamp(new Date('2026-06-30T18:59:59Z'), 'Asia/Karachi').businessDate).toBe('2026-06-30'); expect(stamp(new Date('2026-06-30T19:00:00Z'), 'Asia/Karachi')).toMatchObject({ businessDate: '2026-07-01', offset: '+05:00' }); expect(addDays('2026-02-28', 1)).toBe('2026-03-01'); }); });
 

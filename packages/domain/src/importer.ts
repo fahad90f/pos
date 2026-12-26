@@ -22,7 +22,7 @@ const ALIASES: Record<string, string[]> = {
   opening_qty: ['qty', 'quantity', 'stock', 'opening', 'opening stock', 'opening quantity', 'on hand', 'units'],
   reorder_level: ['reorder', 'min stock', 'minimum stock', 'reorder point', 'low stock'],
   category: ['type', 'department', 'group'], brand: ['make', 'vendor', 'label'], status: ['state', 'active'],
-  'option:color': ['color', 'colour', 'shade'], 'option:size': ['size', 'sizes'], 'option:material': ['material', 'fabric'], 'option:fit': ['fit', 'cut'],
+  'option:color': ['color', 'colour', 'shade'], 'option:color_code': ['color code', 'colour code', 'color no', 'colour no', 'color number', 'colour number', 'shade code', 'shade no', 'shade number'], 'option:size': ['size', 'sizes'], 'option:material': ['material', 'fabric'], 'option:fit': ['fit', 'cut'],
   'option:finish': ['finish'], 'option:capacity': ['capacity', 'volume'], 'option:width': ['width'], 'option:length': ['length'], 'option:sleeve': ['sleeve'], 'option:storage': ['storage'], 'option:ram': ['ram', 'memory'],
 };
 const headerKey = (h: string) => cleanText(h).toLowerCase().replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ');

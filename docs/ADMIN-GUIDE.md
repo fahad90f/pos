@@ -12,6 +12,7 @@ A **product** holds what its items share: name, category, brand and images. An *
 | --- | --- |
 | Add one product | **Products, Add a product**. Without options it gets one item, ready to sell. |
 | Add many items at once | On the same page paste rows from a spreadsheet. For all combinations of the options, press **Generate** on the product's page. Rules leave out combinations you do not make. You see everything before it is created. |
+| Add colors to a product later | Open the product, **Add items**. Type the rows or paste them from Excel: color, color code, opening stock. Leave the price empty to use the product's price, or fill it in for a special one such as multi shade. Each list takes 1,000 rows, and the codes are made for you. |
 | Change prices one by one | The product's **Variants** tab. Type in the grid, review, save. |
 | Change many prices | Select items, or all that match a filter, then **Change selected**. You see before and after. |
 | Different price for some customers | **Settings, Selling** for the list names, the item's **Quantity and list prices** tab for the prices, then set the list on the customer |

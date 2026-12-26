@@ -5,8 +5,8 @@
 | Check | Result |
 | --- | --- |
 | Server and rules, `npm test` | **117 of 117 passed** in 12 files |
-| Browser, `npm run test:e2e` | **88 of 88 passed** |
-| The same with every store in a database | 78 of 78 and 88 of 88 passed. 13 tests that damage files on a disk do not apply. |
+| Browser, `npm run test:e2e` | **89 of 89 passed** |
+| The same with every store in a database | 78 of 78 and 89 of 89 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |

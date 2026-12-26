@@ -1,7 +1,7 @@
 import type { FieldIssue } from '@pos/contracts';
 import { parseDecimal } from '@pos/contracts';
 import { Plus, Trash2 } from 'lucide-react';
-import { useState, type ClipboardEvent } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import { ApiError, api } from '../lib/api.ts';
 import { decimals, plural } from '../lib/format.ts';
 import { refreshTopics, useAction, useOnce } from '../lib/query.ts';
@@ -10,7 +10,10 @@ import { Button, Dialog, ErrorNote, cx, toast } from '../ui/kit.tsx';
 /** Rows typed or pasted by hand. Everything stays text until it is saved, so a mistake never erases what was typed. */
 export type ListRow = Record<string, string>;
 const FIXED: [string, string, boolean][] = [['sku', 'SKU', false], ['barcode', 'Barcode', false], ['price', 'Price', true], ['cost', 'Cost', true], ['opening', 'Opening stock', true], ['reorder', 'Reorder at', true]];
-export const LIST_MAX = 300;
+/** As many as one request may add. */
+export const LIST_MAX = 1000;
+/** Column names as people write them in a spreadsheet, so a pasted heading finds its column. */
+const heading = (h: string) => { const t = h.trim().toLowerCase().replace(/[\s_]+/g, ' ').replace(/colour/g, 'color'); return ({ stock: 'opening stock', qty: 'opening stock', quantity: 'opening stock', 'opening qty': 'opening stock', 'sale price': 'price', 'selling price': 'price' } as Record<string, string>)[t] ?? t; };
 export const blank = (n = 5): ListRow[] => Array.from({ length: n }, () => ({}));
 const used = (r: ListRow) => Object.values(r).some((v) => v.trim());
 
@@ -29,18 +32,29 @@ export function readList(rows: ListRow[], dims: { key: string; label: string }[]
 /** Server messages such as "variants.3.sku" go back to the row the person sees. */
 export const place = (issues: FieldIssue[], at: number[], dims: { key: string }[]) => new Map(issues.flatMap((f) => { const m = /^variants\.(\d+)(?:\.(\w+)(?:\.(\w+))?)?/.exec(f.path); if (!m) return []; const k = m[2] === 'options' ? `o:${m[3] ?? dims[0]?.key}` : ({ barcodes: 'barcode', priceMinor: 'price', costMinor: 'cost', openingQty: 'opening', reorderLevel: 'reorder' }[m[2] ?? ''] ?? 'sku'); return [[`${at[Number(m[1])]}:${k}`, f.message] as [string, string]]; }));
 
+type Col = [key: string, label: string, numeric: boolean];
+const bare: ReadonlyMap<string, string> = new Map();
+/** One row. It is drawn again only when its own text or its own problems change, so a long list stays quick to type in. */
+const Row = memo(function Row({ i, row, cols, bad, onCell, onPaste, onRemove }: { i: number; row: ListRow; cols: Col[]; bad: ReadonlyMap<string, string>; onCell: (i: number, k: string, v: string) => void; onPaste: (e: ClipboardEvent, i: number, c: number) => void; onRemove: (i: number) => void }) {
+  return <tr className="border-t border-line"><td className="text-center text-[0.86rem] text-soft tab-nums">{i + 1}</td>{cols.map(([k, l, n], c) => { const why = bad.get(`${i}:${k}`); return <td key={k} className="border-l border-line p-0"><input aria-label={`${l}, row ${i + 1}`} aria-invalid={!!why} title={why} className={cx('h-11 w-full min-w-28 bg-transparent px-2 focus-visible:outline-offset-[-3px]', n && 'num', why && 'bg-bad-wash text-bad')} inputMode={n ? 'decimal' : undefined} autoComplete="off" value={row[k] ?? ''} placeholder={k === 'sku' ? 'Made for you' : k === 'price' || k === 'cost' ? 'Product' : ''} onPaste={(e) => onPaste(e, i, c)} onChange={(e) => onCell(i, k, e.target.value)} />{why && <p className="px-2 pb-1 text-[0.85rem] text-bad">{why}</p>}</td>; })}<td><Button look="quiet" small aria-label={`Remove row ${i + 1}`} icon={<Trash2 size={17} aria-hidden />} onClick={() => onRemove(i)} /></td></tr>;
+});
 export function ListEditor({ rows, onChange, dims, bad }: { rows: ListRow[]; onChange: (r: ListRow[]) => void; dims: { key: string; label: string }[]; bad: ReadonlyMap<string, string> }) {
-  const cols: [string, string, boolean][] = [...dims.map((d): [string, string, boolean] => [`o:${d.key}`, d.label, false]), ...FIXED]; const [note, setNote] = useState('');
-  const paste = (e: ClipboardEvent, r: number, c: number) => {
-    const text = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n$/, ''); if (!/[\t\n]/.test(text)) return; e.preventDefault();
-    let lines = text.split('\n').map((l) => l.split('\t')); const head = lines[0]!.map((h) => h.trim().toLowerCase()); const map = head.map((h) => cols.findIndex(([, l]) => l.toLowerCase() === h)); const headed = map.filter((x) => x >= 0).length >= 2; if (headed) lines = lines.slice(1);
-    const next = [...rows]; lines.slice(0, LIST_MAX - r).forEach((cells, i) => { const row: ListRow = { ...next[r + i] }; cells.forEach((v, k) => { const col = cols[headed ? map[k]! : c + k]; if (col) row[col[0]] = v.trim(); }); next[r + i] = row; });
-    for (let i = 0; i < next.length; i++) next[i] ??= {}; onChange(next); setNote(`${plural(Math.min(lines.length, LIST_MAX - r), 'row')} pasted${headed ? ' and matched by column name' : ''}.${lines.length > LIST_MAX - r ? ` This list holds ${LIST_MAX} rows; import a spreadsheet for more.` : ''}`);
-  };
+  const shape = JSON.stringify(dims.map((d) => [d.key, d.label])); const [note, setNote] = useState('');
+  const cols = useMemo((): Col[] => [...(JSON.parse(shape) as [string, string][]).map(([k, l]): Col => [`o:${k}`, l, false]), ...FIXED], [shape]);
+  const now = useRef({ rows, onChange, cols }); useLayoutEffect(() => { now.current = { rows, onChange, cols }; });
+  const onCell = useCallback((i: number, k: string, v: string) => now.current.onChange(now.current.rows.map((x, j) => (j === i ? { ...x, [k]: v } : x))), []);
+  const onRemove = useCallback((i: number) => { const r = now.current.rows; now.current.onChange(r.length > 1 ? r.filter((_, j) => j !== i) : [{}]); }, []);
+  const onPaste = useCallback((e: ClipboardEvent, r: number, c: number) => {
+    const { rows: was, cols: all } = now.current; const text = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n$/, ''); if (!/[\t\n]/.test(text)) return; e.preventDefault();
+    let lines = text.split('\n').map((l) => l.split('\t')); const map = lines[0]!.map((h) => all.findIndex(([, l]) => heading(l) === heading(h))); const headed = map.filter((x) => x >= 0).length >= 2; const lost = headed ? lines[0]!.filter((h, k) => h.trim() && map[k]! < 0) : []; if (headed) lines = lines.slice(1);
+    const next = [...was]; lines.slice(0, LIST_MAX - r).forEach((cells, i) => { const row: ListRow = { ...next[r + i] }; cells.forEach((v, k) => { const col = all[headed ? map[k]! : c + k]; if (col) row[col[0]] = v.trim(); }); next[r + i] = row; });
+    for (let i = 0; i < next.length; i++) next[i] ??= {}; now.current.onChange(next); const max = LIST_MAX.toLocaleString('en'); setNote(`${plural(Math.min(lines.length, LIST_MAX - r), 'row')} pasted${headed ? ' and matched by column name' : ''}.${lost.length ? ` Left out, because the list has no such column: ${lost.map((h) => h.trim()).join(', ')}.` : ''}${lines.length > LIST_MAX - r ? ` This list holds ${max} rows. Add these, then paste the rest.` : ''}`);
+  }, []);
+  const own = useMemo(() => { const m = new Map<number, Map<string, string>>(); for (const [k, v] of bad) { const i = Number(k.slice(0, k.indexOf(':'))); const x = m.get(i); if (x) x.set(k, v); else m.set(i, new Map([[k, v]])); } return m; }, [bad]);
   return (
     <div>
       <div className="overflow-x-auto rounded-lg border border-line"><table className="w-full border-collapse"><caption className="sr-only">Items</caption><thead><tr><th className="w-10 bg-[#f7f9f8]"><span className="sr-only">Row</span></th>{cols.map(([k, l, n]) => <th key={k} scope="col" className={cx('border-l border-line bg-[#f7f9f8] px-2 py-2 text-[0.86rem] font-medium whitespace-nowrap text-soft', n ? 'text-right' : 'text-left')}>{l}</th>)}<th className="w-11 bg-[#f7f9f8]"><span className="sr-only">Remove</span></th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-line"><td className="text-center text-[0.86rem] text-soft tab-nums">{i + 1}</td>{cols.map(([k, l, n], c) => { const why = bad.get(`${i}:${k}`); return <td key={k} className="border-l border-line p-0"><input aria-label={`${l}, row ${i + 1}`} aria-invalid={!!why} title={why} className={cx('h-11 w-full min-w-28 bg-transparent px-2 focus-visible:outline-offset-[-3px]', n && 'num', why && 'bg-bad-wash text-bad')} inputMode={n ? 'decimal' : undefined} autoComplete="off" value={r[k] ?? ''} placeholder={k === 'sku' ? 'Made for you' : k === 'price' || k === 'cost' ? 'Product' : ''} onPaste={(e) => paste(e, i, c)} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))} />{why && <p className="px-2 pb-1 text-[0.85rem] text-bad">{why}</p>}</td>; })}<td><Button look="quiet" small aria-label={`Remove row ${i + 1}`} icon={<Trash2 size={17} aria-hidden />} onClick={() => onChange(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{}])} /></td></tr>)}</tbody></table></div>
+        <tbody>{rows.map((r, i) => <Row key={i} i={i} row={r} cols={cols} bad={own.get(i) ?? bare} onCell={onCell} onPaste={onPaste} onRemove={onRemove} />)}</tbody></table></div>
       <div className="mt-2 flex flex-wrap items-center gap-3"><Button small icon={<Plus size={17} aria-hidden />} disabled={rows.length >= LIST_MAX} onClick={() => onChange([...rows, ...blank(rows.length < 10 ? 1 : 5)].slice(0, LIST_MAX))}>Add rows</Button><p role="status" className="text-soft">{note || 'Paste cells from Excel anywhere in the list. Empty prices follow the product.'}</p></div>
     </div>
   );
