@@ -22,6 +22,7 @@
     "test:e2e": "tsx tests/e2e/run.ts",
     "bench": "tsx tests/bench/run.ts",
     "templates": "tsx scripts/make-templates.ts",
+    "docs": "tsx scripts/make-docs.ts",
     "admin:create": "tsx apps/api/src/cli.ts create-admin",
     "backup": "tsx apps/api/src/cli.ts backup",
     "restore": "tsx apps/api/src/cli.ts restore",

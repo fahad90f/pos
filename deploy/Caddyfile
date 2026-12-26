@@ -1,6 +1,10 @@
 # HTTPS in front of the till. POS_SITE is the address people type, without https://.
 # Public name (till.example.com): a certificate is fetched and renewed by itself. Leave POS_TLS empty.
 # Shop network only (pos.lan or 192.168.1.10): set POS_TLS to "tls internal" and install Caddy's root certificate on each till.
+{
+	# Some tills open the site by IP address, which sends no name. Answer with the same certificate.
+	default_sni {$POS_SITE}
+}
 {$POS_SITE} {
 	{$POS_TLS}
 	encode zstd gzip

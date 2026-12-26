@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { allocate, cleanBarcode, comboKeyOf, formatMoney, formatScaled, gtinValid, mulDiv, normKey, parseDecimal } from '@pos/contracts';
 import { WordIndex, addDays, detectHeader, hasWord, spreadWords, stamp, suggestMapping, taxOf } from '@pos/domain';
+import { receiptPdf, visualOrder } from '../../apps/api/src/services/receipts.ts';
 
 const ok = (s: string, d = 2, c: 'dot' | 'comma' = 'dot') => { const r = parseDecimal(s, d, c); return r.ok ? r.value : r.reason; };
+
+describe('receipt text in Urdu', () => {
+  it('puts mixed words in reading order', () => {
+    expect(visualOrder(['Tea', 'and', 'milk'])).toEqual(['Tea', 'and', 'milk']); expect(visualOrder(['سوتی', 'کرتا'])).toEqual(['کرتا', 'سوتی']);
+    expect(visualOrder(['Kurta', 'سوتی', 'کرتا', 'new'])).toEqual(['Kurta', 'کرتا', 'سوتی', 'new']); expect(visualOrder(['شکریہ', 'Thank', 'you'])).toEqual(['Thank', 'you', 'شکریہ']);
+  });
+  it('embeds a font that has the letters, and only when they are needed', async () => {
+    const view = (name: string) => ({ id: 'x', number: 'N-1', lookup: 'R1', at: '2026-01-01T00:00:00.000Z', registerName: 'R', cashierName: 'C', customerName: null, lines: [{ id: 'l', sku: 'S', productName: name, optionText: '', qty: 1, scale: 0, unit: 'piece', unitPriceMinor: 100, grossMinor: 100, discountMinor: 0, note: '', feeMinor: 0, serials: [] }], totals: { grossMinor: 100, discountMinor: 0, netMinor: 100, taxMinor: 0, totalMinor: 100 }, taxLines: [], cashReceivedMinor: null, changeMinor: 0, exchange: null, note: '', store: { name: 'Shop', address: '', phone: '', email: '', registrationFields: [], returnPolicy: '', footer: '', currency: 'PKR', decimals: 2 } }) as never;
+    expect((await receiptPdf(view('کڑھائی والا کرتا'), '80', 'Asia/Karachi', false)).includes('NotoNaskhArabic')).toBe(true); expect((await receiptPdf(view('Kurta'), '58', 'Asia/Karachi', false)).includes('NotoNaskhArabic')).toBe(false);
+  });
+});
 describe('money', () => {
   it('reads decimals exactly and refuses what it cannot keep', () => { expect([ok('1590'), ok('1590.5'), ok('0.1'), ok('1,590.00'), ok('1.590,50', 2, 'comma'), ok(' 12 ')]).toEqual([159_000, 159_050, 10, 159_000, 159_050, 1200]); for (const bad of ['1.234', '1e3', 'abc', '--1', '1.2.3', '99999999999999999999']) expect(typeof ok(bad)).toBe('string'); });
   it('formats', () => { expect(formatMoney(4_261_000, 2)).toBe('42,610.00'); expect(formatMoney(-1200, 2)).toBe('-12.00'); expect(formatScaled(1235, 3)).toBe('1.235'); });

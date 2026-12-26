@@ -1,0 +1,66 @@
+# Cashier guide
+
+## Start of the day
+
+1. Sign in and choose your register.
+2. Press **Open shift**, count the starting cash and type the amount.
+
+## Sell
+
+![The till: products on the left, cart and Pay on the right](images/till.png)
+
+1. Scan the item. Scan it again for a second one, or press `F4` and type the quantity.
+2. No barcode? Press `F2` and type a few words, such as *tee black m*. Then pick the options. An option you cannot choose does not exist; "sold out" means it exists but there is none left.
+3. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
+4. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
+5. Print, then press `Enter` for the next customer.
+
+![Payment: amount due, cash received and change](images/payment.png)
+
+| Key | Does |
+| --- | --- |
+| `F2` | Find an item |
+| `F4` | Change the quantity |
+| `F6` | Choose a customer |
+| `F8` | Hold the cart, or see held carts |
+| `F9` | Pay |
+| `Esc` | Close a window |
+
+## Other things on the till
+
+- **Price check** shows price and stock without adding anything.
+- **Hold** parks a cart while you serve someone else. It does not keep the stock for them.
+- **Edit** on a line: discount, note, service fee or price. More than your limit needs an admin, who types their own password on your screen. You stay signed in as yourself.
+- **Unknown code**: nothing is added. Press *Tell an admin* so someone can look at it, or *Search for it*.
+- **Print again**: Receipts, open the receipt, Print. The paper says "COPY".
+
+## Returns and exchanges
+
+1. Open **Receipts** and scan the code on the receipt, or search by number, item, date or customer.
+2. Press **Return or exchange**, choose what came back and its condition: *Back on sale*, *Damaged* or *Needs checking*. Give the reason.
+3. **Return and give back cash**, or **Exchange for other items** and scan the new ones. The till shows only the difference to collect or give back.
+4. An admin approves it on your screen.
+
+## Cash in and out of the drawer
+
+Open **Shift** and choose *Paid in*, *Paid out* or *Drop to safe*, with the amount and a reason. Do this at once, or the count will not match in the evening.
+
+## If something goes wrong
+
+| You see | Do this |
+| --- | --- |
+| "Waiting for connection" | Keep the cart open. It stays as it is and Pay comes back by itself. Do not start again on another till. |
+| "Checking the last sale" | Keep the goods and the cash and wait. The till either shows the receipt or says the sale was not saved, and then it is safe to send it again. It is never recorded twice. |
+| The printer fails | The sale is saved. Fix the printer and press Print again. |
+| "The total changed" | Check the new total with the customer, then complete the sale |
+| "Not enough stock" | Someone else sold it first. Lower the quantity or take it out. |
+| "This till is locked" | Type your password or PIN |
+
+Leaving the till? Press the lock.
+
+## End of the day
+
+1. Open **Shift**, then **Close shift**. Count the notes and coins and type the numbers.
+2. Press **Submit count**. Only now do you see what was expected.
+3. Small difference: add a note. Large difference: an admin approves it.
+4. Press **Close shift** and print the report. A closed shift cannot be opened again.

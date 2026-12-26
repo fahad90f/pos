@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import bwipjs from 'bwip-js/node';
 import PDFDocument from 'pdfkit';
 import { formatMoney, formatQty, type ReceiptView, type ReturnView, type SaleRec, type SaleRow } from '@pos/contracts';
@@ -21,13 +22,33 @@ export function returnView(s: State, id: string): ReturnView | null {
 export const saleRow = (s: State, x: SaleRec): SaleRow => ({ id: x.id, number: x.number, at: x.at, cashierName: x.actorName, customerName: x.customerName, totalMinor: x.totals.totalMinor, items: x.lines.reduce((a, l) => a + (l.scale ? 1 : l.qty), 0), returnedMinor: (s.returnsBySale.get(x.id) ?? []).reduce((a, r) => a + s.get('returns', r)!.totals.totalMinor, 0), registerName: x.registerName });
 export const localTime = (at: string, tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(at));
 
+const RTL = /[\u0600-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const naskh = (weight: 400 | 700) => createRequire(import.meta.url).resolve(`@expo-google-fonts/noto-naskh-arabic/${weight === 700 ? '700Bold/NotoNaskhArabic_700Bold' : '400Regular/NotoNaskhArabic_400Regular'}.ttf`);
+/** The built-in PDF font covers Western European letters only. Say so with a question mark instead of printing nonsense. */
+const western = (t: string) => t.replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018-\u201E\u2020-\u2022\u2026\u20AC\u2122]/gu, '?');
+/** Brackets face the other way in right-to-left words. */
+const mirror = (w: string) => w.replace(/[()[\]{}«»]/g, (c) => ({ '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '«': '»', '»': '«' })[c]!);
+/** Words of one line in the order they appear on paper, for text that mixes Urdu or Arabic with English. */
+export function visualOrder(words: string[]): string[] {
+  const runs: { rtl: boolean; words: string[] }[] = []; for (const w of words) { const rtl = RTL.test(w); const last = runs.at(-1); if (last && last.rtl === rtl) last.words.push(w); else runs.push({ rtl, words: [w] }); }
+  for (const r of runs) if (r.rtl) r.words.reverse(); if (runs[0]?.rtl) runs.reverse(); return runs.flatMap((r) => r.words);
+}
+
 /** Receipt as a PDF for 58 mm, 80 mm or A4 paper, drawn from the values saved with the sale. */
 export async function receiptPdf(v: ReceiptView, width: '58' | '80' | 'A4', tz: string, copy: boolean): Promise<Buffer> {
   const mm = 72 / 25.4; const w = width === 'A4' ? 210 * mm : Number(width) * mm; const m = width === 'A4' ? 40 : 3.5 * mm; const fs = width === 'A4' ? 10 : width === '80' ? 8 : 7; const inner = w - 2 * m; const cur = v.store.currency; const money = (n: number) => formatMoney(n, v.store.decimals);
   const code = await bwipjs.toBuffer({ bcid: 'qrcode', text: v.lookup, scale: 4 });
   const draw = (doc: PDFKit.PDFDocument) => {
-    let y = m; const text = (t: string, o: { align?: 'left' | 'center' | 'right'; bold?: boolean; size?: number; gap?: number } = {}) => { if (!t) return; doc.font(o.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(o.size ?? fs).text(t, m, y, { width: inner, align: o.align ?? 'left' }); y = doc.y + (o.gap ?? 1.5); };
-    const pair = (a: string, b: string, bold = false, size = fs) => { doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size); const bw = doc.widthOfString(b) + 2; doc.text(b, m + inner - bw, y, { width: bw, align: 'right', lineBreak: false }); doc.text(a, m, y, { width: inner - bw - 6 }); y = Math.max(doc.y, y + size) + 1.5; }; const rule = () => { doc.moveTo(m, y + 2).lineTo(w - m, y + 2).lineWidth(0.5).dash(2, { space: 2 }).stroke().undash(); y += 6; };
+    let y = m; const latin = (bold?: boolean) => (bold ? 'Helvetica-Bold' : 'Helvetica');
+    /** Draw text and return where the next line starts. */
+    const write = (t: string, x: number, width: number, align: 'left' | 'center' | 'right', size: number, bold?: boolean) => {
+      if (!RTL.test(t)) { doc.font(latin(bold)).fontSize(size).text(western(t), x, y, { width, align }); return doc.y; }
+      const set = (w: string) => (RTL.test(w) ? doc.font(naskh(bold ? 700 : 400)) : doc.font(latin(bold))).fontSize(size); const shown = (w: string) => (RTL.test(w) ? mirror(w) : western(w)); const wide = (w: string) => set(w).widthOfString(shown(w)); const space = size * 0.28;
+      const lines: string[][] = [[]]; let used = 0; for (const w of t.split(/\s+/).filter(Boolean)) { const n = wide(w); if (used && used + space + n > width) { lines.push([]); used = 0; } lines.at(-1)!.push(w); used += (used ? space : 0) + n; }
+      let top = y; for (const l of lines) { const total = l.reduce((a, w) => a + wide(w) + space, -space); let at = align === 'left' ? x : align === 'right' ? x + width - total : x + (width - total) / 2; for (const w of visualOrder(l)) { set(w); doc.text(shown(w), at, RTL.test(w) ? top : top + size * 0.32, { lineBreak: false }); at += wide(w) + space; } top += size * 1.7; } return top;
+    };
+    const text = (t: string, o: { align?: 'left' | 'center' | 'right'; bold?: boolean; size?: number; gap?: number } = {}) => { if (t) y = write(t, m, inner, o.align ?? 'left', o.size ?? fs, o.bold) + (o.gap ?? 1.5); };
+    const pair = (a: string, b: string, bold = false, size = fs) => { const one = RTL.test(b); if (one && !RTL.test(a)) { doc.font(latin(bold)).fontSize(size); const aw = doc.widthOfString(a) + 6; doc.text(a, m, y + size * 0.32, { lineBreak: false }); y = write(b, m + aw, inner - aw, 'right', size, bold) + 1.5; return; } doc.font(latin(bold)).fontSize(size); const bw = doc.widthOfString(western(b)) + 2; doc.text(western(b), m + inner - bw, RTL.test(a) ? y + size * 0.32 : y, { width: bw, align: 'right', lineBreak: false }); y = Math.max(write(a, m, inner - bw - 6, 'left', size, bold), y + size) + 1.5; }; const rule = () => { doc.moveTo(m, y + 2).lineTo(w - m, y + 2).lineWidth(0.5).dash(2, { space: 2 }).stroke().undash(); y += 6; };
     text(v.store.name, { align: 'center', bold: true, size: fs + 4 }); text(v.store.address, { align: 'center' }); text([v.store.phone, v.store.email].filter(Boolean).join('  '), { align: 'center' }); for (const r of v.store.registrationFields) text(`${r.label}: ${r.value}`, { align: 'center' }); if (copy) text('COPY', { align: 'center', bold: true, size: fs + 2 }); rule();
     pair('Receipt', v.number, true); pair('Date', localTime(v.at, tz)); pair('Register', v.registerName); pair('Served by', v.cashierName); if (v.customerName) pair('Customer', v.customerName); rule();
     for (const l of v.lines) { pair(l.productName, money(l.grossMinor), true); text([l.optionText, l.sku].filter(Boolean).join('  ·  ')); text(`${formatQty(l.qty, l.scale)}${l.unit === 'piece' ? '' : ` ${l.unit}`} x ${money(l.unitPriceMinor)}${l.feeMinor ? ` + ${money(l.feeMinor)} service` : ''}`); if (l.serials.length) text(`Serial: ${l.serials.join(', ')}`); if (l.note) text(l.note); if (l.discountMinor) pair(l.promotionName ? `Discount (${l.promotionName})` : 'Discount', `-${money(l.discountMinor)}`); y += 2; }
