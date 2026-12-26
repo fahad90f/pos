@@ -82,7 +82,7 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 | See who took one product | **Khata, Who took a product?**, or **Reports, Khata: products taken** |
 | Give one customer their own limit | **Customers**, open the person, **Edit**. An empty field means the usual limit, 0 means no khata. |
 | Enter what someone owes from your old book | Open the customer, **Old balance**. You can name the product it was for. Stock does not change. |
-| Receive money | **Khata**, or the customer's page, **Receive payment**. Cash goes into the drawer of your open shift. A bank transfer is recorded with a note and stays out of the drawer. |
+| Receive money | **Khata**, or the customer's page, **Receive payment**. Cash goes into the drawer of your open shift. **Online** is for EasyPaisa, JazzCash and bank transfers, with the transaction ID; it stays out of the drawer. **Another way** is for anything else, with a note. |
 | Fix a wrong entry | **Edit** next to it: the amount of a payment or an old balance, or the products and quantities of goods. Stock and the balance follow by themselves. |
 | Remove a wrong entry | **Delete** next to it. Goods go back to stock. |
 | Remove a whole khata | **Delete this khata** below the entries. The customer stays. |
@@ -112,6 +112,7 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 ## Money
 
 - **Registers** shows every shift with its expected and counted cash.
+- **Reports, Online payments** lists everything that came in by EasyPaisa, JazzCash or bank transfer, with its transaction ID and a total for each. Compare it with your account every evening: the app cannot see whether the money really arrived.
 - **Expenses** paid from the drawer lower the expected cash once. Correct a mistake with **Reverse**.
 - **Reports**: sales by day, hour, item, option, cashier and more, tax, discounts, stock value, slow items and others. Every report can be exported. **Ledger reconciliation** compares receipts, drawer, stock and khata and should only say "Matches".
 - **Profit after recorded expenses** is an estimate from what you entered, not a set of accounts.

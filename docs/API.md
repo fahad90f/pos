@@ -61,7 +61,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "IDEMPOTENCY_REUSE",
   "message": "This request key was already used for something else.",
-  "requestId": "20e6856e-69c7-428b-abbf-b6923d760aba"
+  "requestId": "cc8155cb-9937-4c39-9667-d3dbcaf53f9e"
 }
 ```
 
@@ -71,7 +71,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "VALIDATION",
   "message": "Enter 0 or more.",
-  "requestId": "319791f5-765c-48fd-b9e8-29f085f56852",
+  "requestId": "9a042579-7c6a-474f-aa5f-b6562cd9fbd0",
   "fields": [
     {
       "path": "openingMinor",
@@ -87,7 +87,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "SIGNED_OUT",
   "message": "Sign in to continue.",
-  "requestId": "25b51ffe-4406-4606-aa2c-470551008c6a"
+  "requestId": "17816857-d186-4578-8c7a-929a876aea95"
 }
 ```
 
@@ -97,7 +97,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "FORBIDDEN",
   "message": "You do not have permission to do this.",
-  "requestId": "a88bb711-679b-4592-842f-0ed779e60675"
+  "requestId": "ce2a7806-b219-48f3-8ea9-46666f34c359"
 }
 ```
 
@@ -107,9 +107,9 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "STALE",
   "message": "TEE-BLK-M was changed by someone else. Reload to see the latest version.",
-  "requestId": "ad09f196-f789-4fc5-8968-ec097dec5d0f",
+  "requestId": "c4f7a7ee-92f3-4f6c-8afd-c4a758733f9d",
   "details": {
-    "variantId": "v_my4c2znjvt58n5map8ze",
+    "variantId": "v_my4cuotdkrfbcd6k1kew",
     "version": 1
   }
 }
@@ -439,7 +439,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 | Request | What it does | Permission |
 | --- | --- | --- |
 | `POST /sales` | Complete a quoted sale. Repeating the same key returns the same receipt (Key) | sell |
-| `GET /sales` | Find receipts by number, scanned code, date or customer | receipt.reprint |
+| `GET /sales` | Find receipts by number, scanned code, date, customer or the transaction ID of an online payment | receipt.reprint |
 | `GET /sales/{id}/receipt` | A receipt exactly as it was issued | receipt.reprint |
 | `GET /sales/{id}/receipt.pdf` | Receipt PDF for 58 mm, 80 mm or A4 paper | receipt.reprint |
 

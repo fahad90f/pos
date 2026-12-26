@@ -4,9 +4,9 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **154 of 154 passed** in 15 files |
-| Browser, `npm run test:e2e` | **121 of 121 passed** |
-| The same with every store in a database | 115 of 115 and 121 of 121 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **164 of 164 passed** in 16 files |
+| Browser, `npm run test:e2e` | **130 of 130 passed** |
+| The same with every store in a database | 125 of 125 and 130 of 130 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
@@ -42,7 +42,7 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | A09 | Same sale sent twice | Pass | `selling`: same receipt. The same key with other contents is refused. |
 | A10 | Held cart, then price or stock changes | Pass | `selling`: new total or a warning when it comes back |
 | A11 | Discounts, both kinds of tax, part return | Pass | `selling`: the worked examples match to the paisa. The last piece takes the remainder. |
-| A12 | External payment lost, late or repeated | **Does not apply** | Payments were left out at the owner's request |
+| A12 | External payment lost, late or repeated | **Does not apply** | The app is not connected to any payment service. Online payments are noted by hand. |
 | A13 | Printer fails, two reprints | Pass | `trial`, `offline`: one sale, two recorded copies |
 | A14 | Damaged return, then too many | Pass | `selling`: damaged unit not sellable, extra return refused |
 | A15 | Receive 6 of 10, reject 1, send again | Pass | `stock`: 5 in stock once, 1 rejected, 4 still on order |
@@ -58,6 +58,7 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | Added | Khata: limits, approval, payments, returns, merging, undoing | Pass | `khata` on the server and on screen. A payment never counts as a sale. |
 | Added | Khata: goods without the till, a second khata, products taken, editing and deleting | Pass | `khata-books` on the server, `khata` on screen. Stock, the drawer and the balance follow an edited or deleted entry, also after a restart and a merge. |
 | Added | The khata balance on the slip of a cash sale, stock on every cart line | Pass | `khata` on the server and on screen. A reprint after a payment still says what was owed on the day of the sale. |
+| Added | Paid online: whole, in part, with khata, returns, exchanges, khata payments | Pass | `online` on the server and on screen. The drawer never changes, the shift and the report show the same totals, and the ledger agrees after a restart. |
 | Added | Boxes and types with their own price | Pass | `boxes`, `khata`: a box and twelve pieces come out of one stock and cost the same |
 | Added | One order with many colors | Pass | `stock`, `orders`: 3,360 pieces split by color, new colors included. Stock changes only on receiving, for exactly those items. |
 | Added | Stock of every color in one list | Pass | `quantities`: 640 colors saved together; a lower number is confirmed first |
@@ -206,7 +207,7 @@ Built and run with the files in this repository, except that the test image also
 
 - With files, one server at a time and no automatic failover.
 - No sales while the server cannot be reached.
-- No payment processing and no reporting to a tax authority.
+- No connection to EasyPaisa, JazzCash, a bank or a card machine, and no reporting to a tax authority.
 - PDF receipts show "?" for letters other than Western, Urdu and Arabic. Printing from the browser shows all of them.
 - The app never deletes old files in the second backup folder.
 

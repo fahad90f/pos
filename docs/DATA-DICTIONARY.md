@@ -67,7 +67,7 @@ One commit holds a whole operation. A sale's receipt, stock movements, balances,
 | Gross profit | Net sales less cost of goods |
 | Margin | Gross profit divided by net sales |
 | Expenses | Recorded expenses less reversals. They are never taken out of gross profit. The profit estimate report subtracts them once, on its own line. |
-| Expected cash | Opening cash + sales + paid in − refunds − paid out − drops − expenses paid from the drawer |
+| Expected cash | Opening cash + sales + paid in − refunds − paid out − drops − expenses paid from the drawer. Online payments are never part of it |
 | Variance | Counted cash less expected cash |
 | Stock value | Carrying value of what is on hand, at moving average cost |
 | Low stock | Active items at or below their reorder level, including those with none |
@@ -390,6 +390,7 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `overrideReason` | string or null |  |
 | `credit` | { amountMinor, beforeMinor, dueOn, khataNo } |  |
 | `owedMinor` | integer | Money in minor units (paisa) |
+| `online` | { via, ref, amountMinor } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -416,6 +417,7 @@ Return notes linked to the lines of the original sale. **Never changed or remove
 | `approvals` | list of { id, action, approverId, approverName, reason } | Admin approvals used |
 | `customerId` | string or null | Refers to the customer |
 | `credit` | { amountMinor, beforeMinor } |  |
+| `online` | { via, ref, amountMinor } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -424,7 +426,7 @@ Return notes linked to the lines of the original sale. **Never changed or remove
 
 ### exchanges
 
-Links a return and its replacement sale. Only the difference is settled, through the drawer or the khata. **Never changed or removed once written.**
+Links a return and its replacement sale. Only the difference is settled: through the drawer, online or on the khata. **Never changed or removed once written.**
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -436,6 +438,7 @@ Links a return and its replacement sale. Only the difference is settled, through
 | `newTotalMinor` | integer | Money in minor units (paisa) |
 | `differenceMinor` | integer | Money in minor units (paisa) |
 | `creditMinor` | integer | Money in minor units (paisa) |
+| `online` | { via, ref, amountMinor } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -589,6 +592,7 @@ The khata: every change to what a customer owes, with the document it came from.
 | `saleId` | string or null | Refers to the sale |
 | `dueOn` | string or empty |  |
 | `receivedIn` | `DRAWER`, `OTHER` or empty |  |
+| `online` | { via, ref } |  |
 | `shiftId` | string or null | Refers to the shift |
 | `reason` | string | Why, as typed by the person |
 | `reversalOf` | string or null |  |

@@ -40,7 +40,7 @@ export function ReportView({ name, back, title, sub }: { name: string; back?: [s
   const f = useFilters(); const t = today(); const me = useMe(); const lk = useLookups(); const index = useGet<Index>('/reports'); const def = index.data?.reports.find((r) => r.name === name); const act = useAction(); const [printing, setPrinting] = useState(false);
   const from = f.get('from', shiftDay(t, -29)); const to = f.get('to', t); const by = f.get('by', 'day');
   const params = { from, to, by: name === 'sales' ? by : '', locationId: f.get('locationId'), userId: f.get('userId'), registerId: f.get('registerId'), q: f.get('q') };
-  const q = useGet<View>(`/reports/${name}${qs({ ...params, page: f.page, pageSize: 100 })}`, ['sales', 'returns', 'balances', 'shifts', 'expenses', 'movements', 'imports']);
+  const q = useGet<View>(`/reports/${name}${qs({ ...params, page: f.page, pageSize: 100 })}`, ['sales', 'returns', 'exchanges', 'receivables', 'balances', 'shifts', 'expenses', 'movements', 'imports']);
   const print = () => act.run(async () => {
     setPrinting(true);
     try {

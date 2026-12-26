@@ -149,7 +149,7 @@ To go back, put the old version in place and rebuild. If the new version has alr
 
 **Khata is such a format.** After the first khata entry, do not go back to a version from before khata, on your own server or with *Instant Rollback* on Vercel. The old version cannot read the store. Nothing is lost: put the newer version back and it opens again.
 
-**The same goes for a second khata and for edited entries.** A version from before them opens the store, but drops the khata number and the link between an edited entry and the first one as soon as it saves that customer. The khata balance on the slip of a cash sale is lost in the same way. Every balance and the stock stay right. Do not go back past them all the same.
+**The same goes for a second khata and for edited entries.** A version from before them opens the store, but drops the khata number and the link between an edited entry and the first one as soon as it saves that customer. The khata balance on the slip of a cash sale is lost in the same way, and so is the note that a sale was paid online: it would look like cash that is missing from the drawer. Every balance and the stock stay right. Do not go back past them all the same.
 
 ## Monitoring
 

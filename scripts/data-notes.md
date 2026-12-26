@@ -63,7 +63,7 @@ One commit holds a whole operation. A sale's receipt, stock movements, balances,
 | Gross profit | Net sales less cost of goods |
 | Margin | Gross profit divided by net sales |
 | Expenses | Recorded expenses less reversals. They are never taken out of gross profit. The profit estimate report subtracts them once, on its own line. |
-| Expected cash | Opening cash + sales + paid in − refunds − paid out − drops − expenses paid from the drawer |
+| Expected cash | Opening cash + sales + paid in − refunds − paid out − drops − expenses paid from the drawer. Online payments are never part of it |
 | Variance | Counted cash less expected cash |
 | Stock value | Carrying value of what is on hand, at moving average cost |
 | Low stock | Active items at or below their reorder level, including those with none |

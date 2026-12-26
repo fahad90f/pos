@@ -1,4 +1,4 @@
-import { AppError, conflict, formatMoney, invalid, notFound, type ApprovalUseRec, type Rec, type ReceivableRec, type SaleLineRec } from '@pos/contracts';
+import { AppError, conflict, formatMoney, invalid, notFound, type ApprovalUseRec, type OnlineWayRec, type Rec, type ReceivableRec, type SaleLineRec } from '@pos/contracts';
 import { OFFICE, postDrawer, postReturn, requireOpenShift, returnedSoFar } from './selling.ts';
 import { shiftSummary } from './shifts.ts';
 import type { State, View } from './state.ts';
@@ -86,7 +86,7 @@ export function openBills(entries: ReceivableRec[], today: string): { bills: Ope
   return { bills: bills.filter((b) => b.openMinor > 0), advanceMinor: spare };
 }
 
-type EntryIn = Pick<ReceivableRec, 'type' | 'amountMinor' | 'docType' | 'docId' | 'number'> & Partial<Pick<ReceivableRec, 'id' | 'saleId' | 'dueOn' | 'receivedIn' | 'shiftId' | 'reason' | 'reversalOf' | 'productId' | 'productName' | 'correctionOf'>>;
+type EntryIn = Pick<ReceivableRec, 'type' | 'amountMinor' | 'docType' | 'docId' | 'number'> & Partial<Pick<ReceivableRec, 'id' | 'saleId' | 'dueOn' | 'receivedIn' | 'online' | 'shiftId' | 'reason' | 'reversalOf' | 'productId' | 'productName' | 'correctionOf'>>;
 /** The only way a balance changes. */
 export function postReceivable(tx: Tx, customerId: string, i: EntryIn): ReceivableRec {
   if (!i.amountMinor) throw invalid('amountMinor', 'Enter an amount above zero.');
@@ -104,18 +104,21 @@ export function allowCredit(tx: Tx, customerId: string | null, amountMinor: numb
 }
 export function overLimit(view: View, c: Rec<'customers'>, afterMinor: number) { const d = view.state.settings!.currency.decimals; return `${c.name} would owe ${formatMoney(afterMinor, d)}. The limit is ${formatMoney(creditLimitOf(view, c), d)}.`; }
 
-export interface PaymentInput { customerId: string; amountMinor: number; receivedIn: 'DRAWER' | 'OTHER'; shiftId: string | null; reason: string; allowAdvance: boolean; canManage: boolean; /** The entry this one replaces. */ correctionOf?: string }
+export interface PaymentInput { customerId: string; amountMinor: number; receivedIn: 'DRAWER' | 'OTHER'; shiftId: string | null; reason: string; allowAdvance: boolean; canManage: boolean; /** Set when it was sent to the store's wallet or bank account. It never touches the drawer. */ online?: OnlineWayRec | null; /** The entry this one replaces. */ correctionOf?: string }
 /** Money a customer pays towards their khata. It is not a sale: it lowers what they owe and, when it is cash, goes into the drawer once. */
 export function takePayment(tx: Tx, i: PaymentInput): ReceivableRec {
   if (i.amountMinor <= 0) throw invalid('amountMinor', 'Enter an amount above zero.');
   const c = customerNow(tx, i.customerId); if (!c?.active) throw invalid('customerId', 'That customer is no longer available.'); const owed = creditBalance(tx, c.id);
   if (i.amountMinor > Math.max(0, owed) && !i.allowAdvance) throw conflict('KHATA_ADVANCE', owed > 0 ? `${c.name} owes ${formatMoney(owed, tx.state.settings!.currency.decimals)}. The rest would be kept as an advance.` : `${c.name} owes nothing. This would be kept as an advance.`, { balanceMinor: owed });
-  if (i.receivedIn === 'OTHER' && !i.canManage) throw new AppError(403, 'FORBIDDEN', 'Only an admin can record a payment that did not go into the drawer.');
-  if (i.receivedIn === 'OTHER' && !i.reason.trim()) throw invalid('reason', 'Say how it was paid, such as bank transfer.');
+  const online = i.online ?? null; const where = online ? 'OTHER' : i.receivedIn; let shiftId = i.shiftId;
+  if (where === 'OTHER' && !online && !i.canManage) throw new AppError(403, 'FORBIDDEN', 'Only an admin can record a payment that did not go into the drawer.');
+  if (where === 'OTHER' && !online && !i.reason.trim()) throw invalid('reason', 'Say how it was paid, such as bank transfer.');
+  // An online payment at the till is listed with the shift it came in on, so it can be checked against the phone.
+  if (online) { if (!i.canManage) { if (!shiftId) throw invalid('shiftId', 'Open a shift first.'); requireOpenShift(tx, shiftId); } else if (shiftId && tx.get('shifts', shiftId)?.status !== 'OPEN') shiftId = null; } else if (where === 'OTHER') shiftId = null;
   const id = newId('kht'); const number = tx.docNumber('KHT');
-  if (i.receivedIn === 'DRAWER') { if (!i.shiftId) throw invalid('shiftId', 'Open a shift to put this cash in the drawer.'); requireOpenShift(tx, i.shiftId); postDrawer(tx, i.shiftId, 'COLLECTION', i.amountMinor, id, number, 'Khata payment'); }
-  tx.audit('khata.payment', c.id, number, { amountMinor: i.amountMinor, receivedIn: i.receivedIn });
-  return postReceivable(tx, c.id, { id, number, type: 'PAYMENT', amountMinor: -i.amountMinor, docType: 'KHATA', docId: id, receivedIn: i.receivedIn, shiftId: i.receivedIn === 'DRAWER' ? i.shiftId : null, reason: i.reason.trim(), ...(i.correctionOf ? { correctionOf: i.correctionOf } : {}) });
+  if (where === 'DRAWER') { if (!i.shiftId) throw invalid('shiftId', 'Open a shift to put this cash in the drawer.'); requireOpenShift(tx, i.shiftId); postDrawer(tx, i.shiftId, 'COLLECTION', i.amountMinor, id, number, 'Khata payment'); }
+  tx.audit('khata.payment', c.id, number, { amountMinor: i.amountMinor, receivedIn: where, ...(online ? { via: online.via } : {}) });
+  return postReceivable(tx, c.id, { id, number, type: 'PAYMENT', amountMinor: -i.amountMinor, docType: 'KHATA', docId: id, receivedIn: where, ...(online ? { online } : {}), shiftId, reason: i.reason.trim(), ...(i.correctionOf ? { correctionOf: i.correctionOf } : {}) });
 }
 /** An amount owed from before the app was used, or a correction. Above zero the customer owes more. */
 export function adjustKhata(tx: Tx, i: { customerId: string; type: 'OPENING' | 'ADJUST'; amountMinor: number; reason: string; /** What it was for. Stock does not change. */ productId?: string | null; /** The entry this one replaces. */ instead?: ReceivableRec }): ReceivableRec {
@@ -124,6 +127,8 @@ export function adjustKhata(tx: Tx, i: { customerId: string; type: 'OPENING' | '
   const p = i.productId ? tx.must('products', i.productId, 'Product') : null; const id = newId('kht'); const number = tx.docNumber('KHT'); tx.audit(i.type === 'OPENING' ? 'khata.opening' : 'khata.adjust', c.id, number, { amountMinor: i.amountMinor, reason: i.reason, ...(p ? { product: p.name } : {}) });
   return postReceivable(tx, c.id, { id, number, type: i.type, amountMinor: i.amountMinor, docType: 'KHATA', docId: id, dueOn: i.amountMinor > 0 ? (i.instead?.dueOn ?? dueFrom(tx)) : null, reason: i.reason.trim(), ...(p ? { productId: p.id, productName: p.name } : {}), ...(i.instead ? { correctionOf: i.instead.id } : {}) });
 }
+/** The shift an entry came in on, while it is still open. */
+const stillOpen = (tx: Tx, e: ReceivableRec) => (e.shiftId && tx.get('shifts', e.shiftId)?.status === 'OPEN' ? e.shiftId : null);
 /** Delete a payment, an old balance or a correction. */
 export function reverseKhata(tx: Tx, entryId: string, shiftId: string | null, reason: string): ReceivableRec {
   const e = tx.must('receivables', entryId, 'Khata entry'); if (!reason.trim()) throw invalid('reason', 'Give a reason.');
@@ -135,7 +140,7 @@ export function reverseKhata(tx: Tx, entryId: string, shiftId: string | null, re
     if (-e.amountMinor > shiftSummary(tx, shiftId).expectedMinor) throw conflict('DRAWER_SHORT', 'There is not that much cash in the drawer.'); postDrawer(tx, shiftId, 'COLLECTION', e.amountMinor, id, number, `Reversal of ${e.number}`);
   }
   tx.audit('khata.reverse', c.id, number, { of: e.number, reason });
-  return postReceivable(tx, c.id, { id, number, type: e.type, amountMinor: -e.amountMinor, docType: 'KHATA', docId: id, receivedIn: e.receivedIn, shiftId: e.receivedIn === 'DRAWER' ? shiftId : null, reason: reason.trim(), reversalOf: e.id, ...(e.productId ? { productId: e.productId, productName: e.productName ?? '' } : {}) });
+  return postReceivable(tx, c.id, { id, number, type: e.type, amountMinor: -e.amountMinor, docType: 'KHATA', docId: id, receivedIn: e.receivedIn, ...(e.online ? { online: e.online } : {}), shiftId: e.receivedIn === 'DRAWER' ? shiftId : e.online ? stillOpen(tx, e) : null, reason: reason.trim(), reversalOf: e.id, ...(e.productId ? { productId: e.productId, productName: e.productName ?? '' } : {}) });
 }
 
 /** Deletes goods from a khata: whatever has not come back yet goes back to stock, and its full price comes off the khata. No cash moves. */
@@ -149,10 +154,11 @@ export function undoKhataSale(tx: Tx, entryId: string, reason: string): Receivab
 /** Deletes one entry, whatever it is. */
 export const deleteEntry = (tx: Tx, entryId: string, shiftId: string | null, reason: string) => (tx.must('receivables', entryId, 'Khata entry').type === 'SALE' ? undoKhataSale(tx, entryId, reason) : reverseKhata(tx, entryId, shiftId, reason));
 /** Writes a payment, an old balance or a correction again with the right details. The wrong version is cancelled and the new one stands in its place. */
-export function editEntry(tx: Tx, i: { entryId: string; amountMinor: number; note: string; receivedIn: 'DRAWER' | 'OTHER' | null; productId: string | null; shiftId: string | null; reason: string }): ReceivableRec {
+export function editEntry(tx: Tx, i: { entryId: string; amountMinor: number; note: string; receivedIn: 'DRAWER' | 'OTHER' | null; online: OnlineWayRec | null; productId: string | null; shiftId: string | null; reason: string }): ReceivableRec {
   const e = tx.must('receivables', i.entryId, 'Khata entry'); if (e.docType !== 'KHATA') throw conflict('USE_GOODS', 'Edit the goods of this entry instead.'); if (e.reversalOf) throw conflict('IS_REVERSAL', 'This entry only cancels another one.'); if (khataOf(tx.state, customerNow(tx, e.customerId)!.id).some((x) => x.reversalOf === e.id)) throw conflict('ALREADY_REVERSED', 'This entry was already deleted.');
   // The new cash is counted in first, so only the difference has to be in the drawer.
-  const next = e.type === 'PAYMENT' ? takePayment(tx, { customerId: e.customerId, amountMinor: -i.amountMinor, receivedIn: i.receivedIn ?? e.receivedIn ?? 'OTHER', shiftId: i.shiftId, reason: i.note, allowAdvance: true, canManage: true, correctionOf: e.id }) : adjustKhata(tx, { customerId: e.customerId, type: e.type === 'OPENING' ? 'OPENING' : 'ADJUST', amountMinor: i.amountMinor, reason: i.note, productId: i.productId, instead: e });
+  const online = i.online ?? (i.receivedIn ? null : (e.online ?? null));
+  const next = e.type === 'PAYMENT' ? takePayment(tx, { customerId: e.customerId, amountMinor: -i.amountMinor, receivedIn: i.receivedIn ?? e.receivedIn ?? 'OTHER', online, shiftId: online ? (stillOpen(tx, e) ?? i.shiftId) : i.shiftId, reason: i.note, allowAdvance: true, canManage: true, correctionOf: e.id }) : adjustKhata(tx, { customerId: e.customerId, type: e.type === 'OPENING' ? 'OPENING' : 'ADJUST', amountMinor: i.amountMinor, reason: i.note, productId: i.productId, instead: e });
   reverseKhata(tx, e.id, i.shiftId, i.reason); return next;
 }
 /** Deletes a whole khata that was a mistake: every entry in it is cancelled and its goods go back to stock. The customer stays. */

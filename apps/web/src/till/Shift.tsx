@@ -1,4 +1,4 @@
-import type { ShiftBrief } from '@pos/contracts';
+import { VIA, type OnlineViaT, type ShiftBrief } from '@pos/contracts';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useApproval } from '../auth/prompts.tsx';
 import { api } from '../lib/api.ts';
@@ -57,7 +57,7 @@ export function Handover() {
 }
 
 /* ---------- During and at the end of a shift ---------- */
-export interface ShiftReport { shift: ShiftBrief & { closedAt: string | null; closedByName: string | null; countedMinor: number | null; countLines: Counted; varianceMinor: number | null; note: string; businessDate: string }; blind: boolean; expectedMinor: number | null; varianceLimitMinor: number; by: Record<string, { count: number; amountMinor: number | null }>; entries: { id: string; at: string; type: string; amountMinor: number; docNo: string; reason: string; actorName: string }[] }
+export interface ShiftReport { shift: ShiftBrief & { closedAt: string | null; closedByName: string | null; countedMinor: number | null; countLines: Counted; varianceMinor: number | null; note: string; businessDate: string }; blind: boolean; expectedMinor: number | null; varianceLimitMinor: number; by: Record<string, { count: number; amountMinor: number | null }>; /** Never in the drawer. */ online: { via: OnlineViaT; count: number; amountMinor: number }[]; entries: { id: string; at: string; type: string; amountMinor: number; docNo: string; reason: string; actorName: string }[] }
 const NAMES: [string, string][] = [['OPENING', 'Opening cash'], ['SALE', 'Sales'], ['EXCHANGE', 'Exchange differences'], ['REFUND', 'Returns'], ['COLLECTION', 'Khata payments'], ['PAID_IN', 'Paid in'], ['PAID_OUT', 'Paid out'], ['DROP', 'Dropped to the safe'], ['EXPENSE', 'Expenses']];
 const nameOf = (t: string) => NAMES.find((n) => n[0] === t)?.[1] ?? t;
 const overShort = (v: number) => (v === 0 ? 'Exact' : v > 0 ? `Over by ${cash(v)}` : `Short by ${cash(-v)}`);
@@ -69,13 +69,14 @@ export function ShiftSheet({ r }: { r: ShiftReport }) {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">{[['Register', s.registerName], ['Run by', s.operatorName], ['Opened', dateTime(s.openedAt)], ['Closed', s.closedAt ? `${dateTime(s.closedAt)} by ${s.closedByName}` : 'Still open']].map(([k, v]) => <div key={k}><dt className="text-soft">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
       <table className="grid-table"><thead><tr><th>Drawer</th><th className="num">Entries</th><th className="num">Amount</th></tr></thead><tbody>{NAMES.filter(([k]) => r.by[k]?.count).map(([k, l]) => <tr key={k}><td>{l}</td><td className="num">{count(r.by[k]!.count)}</td><td className="num">{r.by[k]!.amountMinor === null ? 'After the count' : money(r.by[k]!.amountMinor)}</td></tr>)}</tbody>
         {!r.blind && <tfoot><tr><td>Expected cash</td><td /><td className="num">{money(r.expectedMinor)}</td></tr>{s.countedMinor !== null && <><tr><td>Counted cash</td><td /><td className="num">{money(s.countedMinor)}</td></tr><tr><td>Difference</td><td /><td className={`num ${s.varianceMinor ? 'text-bad' : ''}`}>{overShort(s.varianceMinor!)}</td></tr></>}</tfoot>}</table>
+      {r.online.length > 0 && <table className="grid-table" data-testid="shift-online"><thead><tr><th className="whitespace-normal">Online, not in the drawer</th><th className="num">Entries</th><th className="num">Amount</th></tr></thead><tbody>{r.online.map((o) => <tr key={o.via}><td>{VIA[o.via]}</td><td className="num">{count(o.count)}</td><td className="num">{money(o.amountMinor)}</td></tr>)}</tbody></table>}
       {s.note && <p>Note: {s.note}</p>}
     </div>
   );
 }
 export const printShift = (r: ShiftReport) => printNode(<div className="paper paper-A4"><h1>Shift {r.shift.number}, {day(r.shift.businessDate)}</h1><div className="mt-4"><ShiftSheet r={r} /></div></div>);
 export function ShiftPage() {
-  const me = useMe(); const s = me.shift!; const q = useGet<ShiftReport>(`/shifts/${s.id}/report`, ['shifts', 'drawer']); const [move, setMove] = useState<'PAID_IN' | 'PAID_OUT' | 'DROP' | null>(null); const [closing, setClosing] = useState(false);
+  const me = useMe(); const s = me.shift!; const q = useGet<ShiftReport>(`/shifts/${s.id}/report`, ['shifts', 'drawer', 'sales', 'returns', 'receivables']); const [move, setMove] = useState<'PAID_IN' | 'PAID_OUT' | 'DROP' | null>(null); const [closing, setClosing] = useState(false);
   if (closing || s.status === 'COUNTING') return <CloseShift onCancel={() => setClosing(false)} />;
   return (
     <main className="min-h-0 flex-1 overflow-y-auto p-4"><div className="mx-auto max-w-4xl space-y-4">

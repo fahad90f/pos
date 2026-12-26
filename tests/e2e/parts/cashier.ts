@@ -11,6 +11,9 @@ await part('cashier', async (x) => {
     await p.keyboard.press('Enter'); await p.getByTestId('finished').waitFor(); first = await p.getByTestId('sale-number').innerText(); await x.shot('finished'); return first;
   });
   await x.check('Enter after the sale starts the next one with the scan box ready', async () => { await p.keyboard.press('Enter'); await p.getByTestId('finished').waitFor({ state: 'detached' }); await x.scan('TOTE-STD'); same(await cart(), 'Rs 450.00', 'total'); });
+  await x.check('without khata, the ways to pay online still have a line of their own', async () => {
+    await p.keyboard.press('F9'); await x.btn('Online', x.dialog).click(); same(await x.btn('Khata (credit)', x.dialog).count(), 0, 'khata choices'); const [ways, online] = await Promise.all(['Online', 'EasyPaisa'].map((n) => x.btn(n, x.dialog).boundingBox())); must(online!.y >= ways!.y + ways!.height, 'the two rows of buttons share a line'); await x.shot('online'); await p.keyboard.press('Escape'); await x.dialog.waitFor({ state: 'detached' }).catch(() => 0);
+  });
   await x.check('hold a cart, serve someone else, then resume it', async () => {
     await p.keyboard.press('F8'); await p.keyboard.type('Blue jacket'); await p.keyboard.press('Enter'); await x.dialog.waitFor({ state: 'detached' }).catch(() => 0); same(await lines(), 0, 'cart after hold'); await x.scan('TEE-BLK-L'); await p.keyboard.press('F9'); await x.btn(/Complete sale/).click(); await p.getByTestId('finished').waitFor(); await x.btn('Next sale').click();
     await p.keyboard.press('F8'); await x.dialog.getByText('Blue jacket').waitFor(); await x.shot('holds'); await x.btn('Resume', x.dialog).click(); await p.waitForFunction(() => document.querySelector('[data-testid=cart-total]')?.textContent === 'Rs 450.00');

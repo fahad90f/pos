@@ -114,7 +114,7 @@ export function Tabs({ tabs, value, onChange, label }: { tabs: [string, ReactNod
   );
 }
 export function Segments<T extends string>({ options, value, onChange, label }: { options: [T, ReactNode][]; value: T; onChange: (v: T) => void; label: string }) {
-  return <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-line bg-paper p-0.5">{options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={cx('min-h-10 rounded-md px-3 font-medium', value === k ? 'bg-ink text-white' : 'text-soft hover:text-ink')}>{l}</button>)}</div>;
+  return <div role="group" aria-label={label} className="flex w-fit flex-wrap rounded-lg border border-line bg-paper p-0.5">{options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={cx('min-h-10 rounded-md px-3 font-medium', value === k ? 'bg-ink text-white' : 'text-soft hover:text-ink')}>{l}</button>)}</div>;
 }
 export const Thumb = ({ id, size = 40, name }: { id: string | null; size?: number; name: string }) => id
   ? <img src={`/api/v1/media/${id}`} alt="" loading="lazy" width={size} height={size} style={{ width: size, height: size }} className="flex-none rounded-md bg-page object-cover" />

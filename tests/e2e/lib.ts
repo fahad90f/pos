@@ -50,7 +50,7 @@ export class Part {
   async axe(): Promise<string[]> { await within(this.page.evaluate(AXE), `loading the rules at ${this.page.url()}`); const r: any = await within(this.page.evaluate(() => (globalThis as any).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] })), `the accessibility rules at ${this.page.url()}`); return r.violations.map((v: any) => `${v.id} ×${v.nodes.length}: ${v.nodes[0].target.join(' ')} ${(v.nodes[0].any[0]?.message ?? '').slice(0, 120)}`); }
   /** Waits until nothing has been loading for a moment. Live updates keep one request open, so that one is not counted. */
   async settle() { await this.page.waitForFunction(() => document.body.innerText.trim().length > 20).catch(() => 0); let quiet = 0; for (let i = 0; i < 120 && quiet < 4; i++) { await this.page.waitForTimeout(40); quiet = !this.waiting.size ? quiet + 1 : 0; } }
-  async overflow(): Promise<boolean> { return this.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1); }
+  async overflow(): Promise<boolean> { return this.page.evaluate((w: number) => document.documentElement.scrollWidth > w + 1, this.page.viewportSize()!.width); } // A phone browser widens innerWidth to fit, so it is no measure.
 }
 export const same = (a: unknown, b: unknown, what = 'value') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 /** A page that stops answering must fail the check, not hang it. */

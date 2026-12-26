@@ -121,6 +121,12 @@ export const SaleLine = z.object({
 export const Totals = z.object({ grossMinor: money, discountMinor: money, netMinor: money, taxMinor: money, totalMinor: money });
 /** The part of a document that went on or off the customer's khata, and what they owed just before it. */
 export const CreditPart = z.object({ amountMinor: z.number().int().positive(), beforeMinor: money });
+/** Ways to pay straight into the store's own wallet or bank account. The app only notes them down; it never moves the money. */
+export const ONLINE_VIA = ['EASYPAISA', 'JAZZCASH', 'BANK'] as const;
+export type OnlineViaT = (typeof ONLINE_VIA)[number];
+/** How it was sent, with the transaction ID when it was typed in. */
+export const OnlineWay = z.object({ via: z.enum(ONLINE_VIA), ref: text(60) });
+export const OnlinePart = OnlineWay.extend({ amountMinor: z.number().int().positive() });
 export const ApprovalUse = z.object({ id, action: z.string(), approverId: id, approverName: z.string(), reason: text(300) });
 export const Sale = z.object({
   id, number: z.string(), lookup: z.string(), locationId: id, registerId: id, registerName: z.string(), shiftId: id,
@@ -128,7 +134,8 @@ export const Sale = z.object({
   cashReceivedMinor: nonNeg.nullable(), changeMinor: nonNeg, couponCode: z.string().nullable(), note: text(300), exchangeId: z.string().nullable(),
   storeSnapshot: z.object({ name: z.string(), address: z.string(), phone: z.string(), email: z.string(), logoMediaId: z.string().nullable(), registrationFields: z.array(z.object({ label: z.string(), value: z.string() })), returnPolicy: z.string(), footer: z.string(), currency: z.string(), decimals: nonNeg, taxName: z.string() }),
   approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day, /** Which khata of the customer it went on. Absent means the first. */ khataNo: z.number().int().min(2).optional() }).optional(),
-  /** What the customer owed on the khata when none of this sale went on it, for the slip. Below zero is paid in advance. Absent when there was nothing. */ owedMinor: money.optional(), ...posted,
+  /** What the customer owed on the khata when none of this sale went on it, for the slip. Below zero is paid in advance. Absent when there was nothing. */ owedMinor: money.optional(),
+  /** The part paid online. Cash is what is left after this and the khata. */ online: OnlinePart.optional(), ...posted,
 });
 export const DISPOSITIONS = ['sellable', 'damaged', 'quarantine'] as const;
 export const ReturnLine = z.object({
@@ -137,9 +144,9 @@ export const ReturnLine = z.object({
 });
 export const Return = z.object({
   id, number: z.string(), saleId: id, saleNumber: z.string(), locationId: id, registerId: id, shiftId: id, lines: z.array(ReturnLine).min(1), totals: Totals,
-  reason: text(300), exchangeId: z.string().nullable(), approvals: z.array(ApprovalUse), customerId: z.string().nullable(), credit: CreditPart.optional(), ...posted,
+  reason: text(300), exchangeId: z.string().nullable(), approvals: z.array(ApprovalUse), customerId: z.string().nullable(), credit: CreditPart.optional(), /** Sent back online instead of given back in cash. */ online: OnlinePart.optional(), ...posted,
 });
-export const Exchange = z.object({ id, saleId: id, returnId: id, newSaleId: id, returnTotalMinor: nonNeg, newTotalMinor: nonNeg, differenceMinor: money, /** The part of the difference that went on (or, below zero, off) the khata instead of through the drawer. */ creditMinor: money.optional(), ...posted });
+export const Exchange = z.object({ id, saleId: id, returnId: id, newSaleId: id, returnTotalMinor: nonNeg, newTotalMinor: nonNeg, differenceMinor: money, /** The part of the difference that went on (or, below zero, off) the khata instead of through the drawer. */ creditMinor: money.optional(), /** The rest, when it was paid or (below zero) sent back online. */ online: OnlineWay.extend({ amountMinor: money }).optional(), ...posted });
 export const PrintLog = z.object({ id, docType: z.enum(['SALE', 'RETURN']), docId: id, n: z.number().int().positive(), at: iso, actorId: id });
 export const CartLine = z.object({
   lineId: z.string().min(1).max(64), variantId: id, qty: z.number().int().positive().max(100_000_000), note: text(200).default(''), feeMinor: nonNeg.max(100_000_000).default(0),
@@ -175,7 +182,7 @@ export const Customer = z.object({
 export const ReceivableEntry = z.object({
   id, number: z.string(), customerId: id, type: z.enum(['OPENING', 'SALE', 'RETURN', 'PAYMENT', 'ADJUST']), amountMinor: money, beforeMinor: money,
   docType: z.enum(['SALE', 'RETURN', 'KHATA']), docId: id, saleId: z.string().nullable(), dueOn: day.nullable(),
-  receivedIn: z.enum(['DRAWER', 'OTHER']).nullable(), shiftId: z.string().nullable(), reason: text(300), reversalOf: z.string().nullable(),
+  receivedIn: z.enum(['DRAWER', 'OTHER']).nullable(), /** Set on a payment that came in online. */ online: OnlineWay.optional(), shiftId: z.string().nullable(), reason: text(300), reversalOf: z.string().nullable(),
   /** What an amount entered by hand was for. Goods on a receipt are on the receipt itself. */ productId: id.nullable().optional(), productName: text(200).optional(),
   /** The entry this one was written in place of, when a mistake was edited. */ correctionOf: id.optional(), ...posted,
 });
@@ -235,6 +242,8 @@ export type AttributeRec = Rec<'attributes'>;
 export type BalanceRec = Rec<'balances'>;
 export type SaleRec = Rec<'sales'>;
 export type SaleLineRec = z.infer<typeof SaleLine>;
+export type OnlineWayRec = z.infer<typeof OnlineWay>;
+export type OnlinePartRec = z.infer<typeof OnlinePart>;
 export type ReturnRec = Rec<'returns'>;
 export type ReceivableRec = Rec<'receivables'>;
 export type ShiftRec = Rec<'shifts'>;

@@ -27,6 +27,18 @@
 | `F9` | Pay |
 | `Esc` | Close a window |
 
+## Paid online: EasyPaisa, JazzCash or bank transfer
+
+1. Press **Pay**, then **Online**, and choose how it was sent.
+2. **Check your own account first.** The app is not connected to EasyPaisa, JazzCash or the bank, and a screenshot can be fake.
+3. Type the transaction ID if you have it. It is printed on the slip, and you can find the receipt by it later.
+4. Did they send only a part? Type that amount. The till says how much to take in cash.
+5. Press **Complete sale**.
+
+![Payment: a part sent with EasyPaisa, the rest in cash](images/payment-online.png)
+
+This money is not in your drawer, so do not count it in the evening. The shift report shows it on its own. Taking money for a khata, giving back money for a return and settling an exchange have the same choice.
+
 ## Khata: take now, pay later
 
 1. Choose the customer with `F6`. The cart shows what they already owe.
@@ -37,7 +49,7 @@
 
 **If they pay in cash but still owe from before**, the payment screen, the finished sale and the slip all show it: *Khata balance now*. That cash is only for the new goods. To take money for the khata, use **Receive** as below.
 
-**When they come to pay**, open **Khata**, find the name and press **Receive**. Put the cash in the drawer and give them the slip. This is not a sale, so do not scan anything.
+**When they come to pay**, open **Khata**, find the name and press **Receive**. Put the cash in the drawer, or choose **Online** if they sent it, and give them the slip. This is not a sale, so do not scan anything.
 
 ## Other things on the till
 
@@ -51,7 +63,7 @@
 
 1. Open **Receipts** and scan the code on the receipt, or search by number, item, date or customer.
 2. Press **Return or exchange**, choose what came back and its condition: *Back on sale*, *Damaged* or *Needs checking*. Give the reason.
-3. **Return and give back cash**, or **Exchange for other items** and scan the new ones. The till shows only the difference to collect or give back. If the sale was on khata, their khata goes down first.
+3. Choose how the money goes back: cash or online. Then **Return**, or **Exchange for other items** and scan the new ones. The till shows only the difference to collect or give back. If the sale was on khata, their khata goes down first.
 4. An admin approves it on your screen.
 
 ## Cash in and out of the drawer

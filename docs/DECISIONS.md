@@ -2,16 +2,19 @@
 
 Short notes on what was chosen and why.
 
-## Payments: cash and khata
+## Payments: cash, online and khata
 
 The first request ended with "No need for payment, skip for that, it's used only for me". This is how it was applied:
 
-- **Every sale is settled in full** when Complete is pressed, in cash or, since khata was asked for, partly or wholly on the customer's khata. There is no pending sale.
+- **Every sale is settled in full** when Complete is pressed, in cash or, since these were asked for, online or on the customer's khata. One sale can be split over them. There is no pending sale.
 - "Cash received" is optional. It works out the change and is printed on the receipt.
-- **Everything that is not on khata counts as cash in the drawer.** If someone pays by card or bank transfer outside the app, record it as *Drop to safe* with a note, or the shift will show a shortage.
-- Not built: card, bank and wallet methods, payment gateways and their reconciliation, store credit notes, loyalty points, and payments to suppliers.
+- **Online means the customer sent the money themselves**, with EasyPaisa, JazzCash or a bank transfer. The app notes the way, the amount and the transaction ID. It is not connected to any of them, so it cannot tell whether the money arrived. The person at the till checks that first.
+- **Only cash counts in the drawer.** Online money has its own totals on the shift report and its own report, so the evening count stays right.
+- The transaction ID is optional. A till that refuses a sale because a message is late would only teach people to type anything.
+- If someone pays by card on a separate machine, record it as *Bank transfer*.
+- Not built: card payments, payment gateways and their reconciliation, store credit notes, loyalty points, and payments to suppliers.
 - Because nothing waits for a payment, stock is not reserved. The server checks stock at the moment the sale is saved, so the last unit can be sold only once.
-- No card numbers or banking details are asked for or stored anywhere.
+- No card numbers, account numbers or PINs are asked for or stored anywhere.
 
 How khata works:
 

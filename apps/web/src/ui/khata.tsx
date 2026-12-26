@@ -1,4 +1,4 @@
-import { balanceRow, qtyText, type AdminVariantRow, type CustomerBrief, type KhataDeleted, type KhataItem, type KhataLine, type KhataProduct, type KhataSlip, type KhataView, type Page as PageOf } from '@pos/contracts';
+import { VIA, balanceRow, qtyText, type AdminVariantRow, type CustomerBrief, type KhataDeleted, type KhataItem, type KhataLine, type KhataProduct, type KhataSlip, type KhataView, type OnlineViaT, type Page as PageOf } from '@pos/contracts';
 import { BookPlus, PackagePlus, Pencil, Printer, Trash2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -8,6 +8,7 @@ import { printNode } from '../lib/print.tsx';
 import { useAction, useDebounced, useGet, useOnce } from '../lib/query.ts';
 import { useCan, useMe } from '../lib/session.tsx';
 import { Field, MoneyInput } from './fields.tsx';
+import { OnlineFields } from './online.tsx';
 import { Badge, Button, Dialog, ErrorNote, Notice, Segments, ask, cx, toast } from './kit.tsx';
 import { Table } from './table.tsx';
 
@@ -15,7 +16,7 @@ import { Table } from './table.tsx';
 export const owesText = (n: number) => (n > 0 ? `owes ${cash(n)}` : n < 0 ? `paid ${cash(-n)} in advance` : 'owes nothing');
 export const Balance = ({ minor, late }: { minor: number; late?: boolean }) => <span className={cx('tab-nums', late && 'text-bad')}>{minor < 0 ? `${money(-minor)} in advance` : money(minor)}</span>;
 const WHAT: Record<KhataLine['type'], string> = { OPENING: 'Old balance', SALE: 'Goods on khata', RETURN: 'Return', PAYMENT: 'Payment', ADJUST: 'Correction' };
-export const whatOf = (l: Pick<KhataLine, 'type' | 'reversalOf' | 'receivedIn'>) => `${l.reversalOf ? (l.type === 'RETURN' ? 'Goods deleted' : `${WHAT[l.type]} deleted`) : WHAT[l.type]}${l.type === 'PAYMENT' ? (l.receivedIn === 'DRAWER' ? ', cash' : ', not in the drawer') : ''}`;
+export const whatOf = (l: Pick<KhataLine, 'type' | 'reversalOf' | 'receivedIn' | 'online'>) => `${l.reversalOf ? (l.type === 'RETURN' ? 'Goods deleted' : `${WHAT[l.type]} deleted`) : WHAT[l.type]}${l.type === 'PAYMENT' ? (l.receivedIn === 'DRAWER' ? ', cash' : l.online ? `, ${VIA[l.online.via]}${l.online.ref ? ` (${l.online.ref})` : ''}` : ', not in the drawer') : ''}`;
 
 const goodsText = (i: KhataItem) => `${i.name}${i.optionText ? `, ${i.optionText}` : ''}${i.qty ? ` × ${qtyText(i)}` : ''}`;
 /** What was taken or brought back, under an entry. */
@@ -35,7 +36,7 @@ export function SlipPaper({ s, width }: { s: KhataSlip; width: '58' | '80' | 'A4
     <div className={`paper paper-${width} mx-auto`}>
       <div className="text-center"><div className="text-[1.35em] font-bold">{s.storeName}</div><div>{s.storeAddress}</div><div>{s.storePhone}</div><div className="mt-1 text-[1.15em] font-bold">Khata {s.type === 'PAYMENT' && s.amountMinor < 0 ? 'payment' : 'note'}</div></div><div className="my-[0.45em] border-t border-dashed border-black" />
       <Pair a="Number" b={s.number} bold /><Pair a="Date" b={dateTime(s.at)} /><Pair a="Customer" b={s.customerName} /><Pair a="Recorded by" b={s.actorName} /><div className="my-[0.45em] border-t border-dashed border-black" />
-      <Pair a={was === 'Paid in advance' ? 'In advance before' : 'Owed before'} b={money(before)} /><div className="text-[1.3em]"><Pair a={s.amountMinor < 0 ? 'Received' : 'Added'} b={money(Math.abs(s.amountMinor))} bold /></div><Pair a={label} b={money(now)} bold />{s.productName && <Pair a="For" b={s.productName} />}{s.reason && <div>{s.reason}</div>}
+      <Pair a={was === 'Paid in advance' ? 'In advance before' : 'Owed before'} b={money(before)} /><div className="text-[1.3em]"><Pair a={s.amountMinor < 0 ? 'Received' : 'Added'} b={money(Math.abs(s.amountMinor))} bold /></div><Pair a={label} b={money(now)} bold />{s.online && <Pair a="Paid by" b={VIA[s.online.via]} />}{s.online?.ref && <Pair a="Transaction ID" b={s.online.ref} />}{s.productName && <Pair a="For" b={s.productName} />}{s.reason && <div>{s.reason}</div>}
       <div className="h-[3em]" /><div className="border-t border-black text-center">Signature</div>
     </div>
   );
@@ -53,26 +54,28 @@ function Statement({ v, store }: { v: KhataView; store: string }) {
 }
 
 /* ---------- Taking a payment ---------- */
+type Where = 'DRAWER' | 'ONLINE' | 'OTHER';
+const paidHow = (w: Where, via: OnlineViaT, refNo: string) => ({ receivedIn: w === 'DRAWER' ? 'DRAWER' : 'OTHER', online: w === 'ONLINE' ? { via, ref: refNo.trim() } : null });
 /** Cash goes into the drawer only while the person has a shift open. Everything else is recorded as received another way. */
 export const useDrawer = () => { const me = useMe(); return me.shift?.status === 'OPEN' && me.shift.operatorId === me.user.id ? me.shift.id : null; };
 export function PaymentDialog({ customer: c, onClose }: { customer: CustomerBrief; onClose: () => void }) {
-  const shiftId = useDrawer(); const manage = useCan()('credit.manage'); const width = useMe().config.receipt.width; const [amount, setAmount] = useState<number | null>(null); const [where, setWhere] = useState<'DRAWER' | 'OTHER'>(shiftId ? 'DRAWER' : 'OTHER'); const [reason, setReason] = useState(''); const [slip, setSlip] = useState<KhataSlip | null>(null); const act = useAction(); const once = useOnce();
+  const shiftId = useDrawer(); const manage = useCan()('credit.manage'); const width = useMe().config.receipt.width; const [amount, setAmount] = useState<number | null>(null); const [where, setWhere] = useState<Where>(shiftId ? 'DRAWER' : 'OTHER'); const [via, setVia] = useState<OnlineViaT>('EASYPAISA'); const [refNo, setRefNo] = useState(''); const [reason, setReason] = useState(''); const [slip, setSlip] = useState<KhataSlip | null>(null); const act = useAction(); const once = useOnce();
   const owed = Math.max(0, c.balanceMinor); const extra = amount ? Math.max(0, amount - owed) : 0;
   if (slip) { const now = slip.beforeMinor + slip.amountMinor; return (
     <Dialog title="Payment recorded" onClose={onClose}><div className="space-y-4" data-testid="khata-paid"><p className="font-medium text-ok">{cash(-slip.amountMinor)} received from {slip.customerName}</p><div className="rounded-lg bg-page p-4"><div className="text-soft">{now < 0 ? 'Paid in advance' : 'Still owes'}</div><div className="text-3xl font-semibold tab-nums">{cash(Math.abs(now))}</div></div><ErrorNote error={act.error && `The payment is saved. Printing failed: ${act.error.message}`} />
       <div className="flex gap-2"><Button look="main" data-autofocus onClick={onClose}>Done</Button><Button busy={act.busy} icon={<Printer size={18} aria-hidden />} onClick={() => act.run(() => printSlip(slip.id, width))}>Print slip</Button></div></div></Dialog>); }
   const send = async () => {
     if (extra && !(await ask('Keep the rest as an advance?', <>{c.name} {owesText(c.balanceMinor)}. <strong className="tab-nums">{cash(extra)}</strong> is kept for the next purchase.</>, 'Keep as advance'))) return;
-    await act.run(async () => { const r = await once((key) => api.post<{ slip: KhataSlip }>(`/khata/${c.id}/payments`, { amountMinor: amount, receivedIn: where, shiftId: where === 'DRAWER' ? shiftId : null, reason: reason.trim(), allowAdvance: extra > 0 }, { key })); setSlip(r.slip); });
+    await act.run(async () => { const r = await once((key) => api.post<{ slip: KhataSlip }>(`/khata/${c.id}/payments`, { amountMinor: amount, ...paidHow(where, via, refNo), shiftId: where === 'OTHER' ? null : shiftId, reason: reason.trim(), allowAdvance: extra > 0 }, { key })); setSlip(r.slip); });
   };
   return (
     <Dialog title={`Payment from ${c.name}`} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <div className="rounded-lg bg-page p-3">{c.name} {owesText(c.balanceMinor)}.</div>
         {!shiftId && !manage ? <Notice tone="warn">Open a shift first, so the cash has a drawer to go into.</Notice> : <>
-          <Field label="Amount received">{(p) => <MoneyInput {...p} data-autofocus value={amount} onChange={setAmount} />}</Field>{owed > 0 && <Button small className="min-h-11" onClick={() => setAmount(owed)}>All of it, {money(owed)}</Button>}
-          {manage && <Segments label="How it was paid" value={where} onChange={setWhere} options={[...(shiftId ? [['DRAWER', 'Cash in the drawer'] as ['DRAWER', string]] : []), ['OTHER', 'Another way']]} />}
-          <Field label={where === 'OTHER' ? 'How was it paid?' : 'Note (optional)'} hint={where === 'OTHER' ? 'Bank transfer, wallet, or cash you kept yourself. The drawer does not change.' : undefined}>{(p) => <input {...p} className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+          <Field label="Amount received">{(p) => <MoneyInput {...p} data-autofocus value={amount} onChange={setAmount} />}</Field>{owed > 0 && <div><Button small className="min-h-11" onClick={() => setAmount(owed)}>All of it, {money(owed)}</Button></div>}
+          <Segments label="How it was paid" value={where} onChange={setWhere} options={[...(shiftId ? [['DRAWER', 'Cash in the drawer'] as [Where, string]] : []), ['ONLINE', 'Online'], ...(manage ? [['OTHER', 'Another way'] as [Where, string]] : [])]} />{where === 'ONLINE' && <OnlineFields via={via} onVia={setVia} refNo={refNo} onRef={setRefNo} />}
+          <Field label={where === 'OTHER' ? 'How was it paid?' : 'Note (optional)'} hint={where === 'OTHER' ? 'For example cash you kept yourself. The drawer does not change.' : undefined}>{(p) => <input {...p} className="input" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
           {amount !== null && amount > 0 && <p className="text-lg">After this: <strong className="tab-nums">{owesText(c.balanceMinor - amount)}</strong></p>}
           <ErrorNote error={act.error} /><Button type="submit" look="main" className="min-h-14 w-full text-lg" busy={act.busy} disabled={!amount || (where === 'OTHER' && !reason.trim())}>{amount ? `Receive ${cash(amount)}` : 'Receive payment'}</Button></>}
       </form>
@@ -122,14 +125,14 @@ function DeleteDialog({ line, customer: c, onClose }: { line: KhataLine; custome
   );
 }
 function EditDialog({ line, customer: c, onClose }: { line: KhataLine; customer: CustomerBrief; onClose: () => void }) {
-  const shiftId = useDrawer(); const pays = line.type === 'PAYMENT'; const [amount, setAmount] = useState<number | null>(Math.abs(line.amountMinor)); const [way, setWay] = useState<'more' | 'less'>(line.amountMinor > 0 ? 'more' : 'less'); const [where, setWhere] = useState<'DRAWER' | 'OTHER'>(line.receivedIn ?? 'OTHER'); const [note, setNote] = useState(line.reason); const [product, setProduct] = useState(line.productId ? { id: line.productId, name: line.items[0]?.name ?? '' } : null); const act = useAction(); const once = useOnce();
+  const shiftId = useDrawer(); const pays = line.type === 'PAYMENT'; const [amount, setAmount] = useState<number | null>(Math.abs(line.amountMinor)); const [way, setWay] = useState<'more' | 'less'>(line.amountMinor > 0 ? 'more' : 'less'); const [where, setWhere] = useState<Where>(line.online ? 'ONLINE' : line.receivedIn ?? 'OTHER'); const [via, setVia] = useState<OnlineViaT>(line.online?.via ?? 'EASYPAISA'); const [refNo, setRefNo] = useState(line.online?.ref ?? ''); const [note, setNote] = useState(line.reason); const [product, setProduct] = useState(line.productId ? { id: line.productId, name: line.items[0]?.name ?? '' } : null); const act = useAction(); const once = useOnce();
   const signed = (amount ?? 0) * (pays || way === 'less' ? -1 : 1); const cashWas = line.receivedIn === 'DRAWER' ? -line.amountMinor : 0; const cashNow = pays && where === 'DRAWER' ? (amount ?? 0) : 0; const drawer = line.receivedIn === 'DRAWER' || (pays && where === 'DRAWER');
-  const save = () => act.run(async () => { await once((key) => api.post(`/khata/entries/${line.id}/edit`, { amountMinor: signed, note: note.trim(), receivedIn: pays ? where : null, productId: product?.id ?? null, shiftId: drawer ? shiftId : null }, { key })); toast('Khata updated.'); onClose(); });
+  const save = () => act.run(async () => { await once((key) => api.post(`/khata/entries/${line.id}/edit`, { amountMinor: signed, note: note.trim(), ...(pays ? paidHow(where, via, refNo) : {}), productId: product?.id ?? null, shiftId: drawer ? shiftId : null }, { key })); toast('Khata updated.'); onClose(); });
   return (
     <Dialog title={`Edit ${line.number}`} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <p className="text-soft">{whatOf(line)} of {day(line.at)}. The new version takes its place, and the balance follows by itself.</p>
-        {pays ? <Segments label="How it was paid" value={where} onChange={setWhere} options={[['DRAWER', 'Cash in the drawer'], ['OTHER', 'Another way']]} /> : <Segments label="Direction" value={way} onChange={setWay} options={[['more', 'They owe the store'], ['less', line.type === 'OPENING' ? 'They paid in advance' : 'They owe less']]} />}
+        {pays ? <><Segments label="How it was paid" value={where} onChange={setWhere} options={[['DRAWER', 'Cash in the drawer'], ['ONLINE', 'Online'], ['OTHER', 'Another way']]} />{where === 'ONLINE' && <OnlineFields via={via} onVia={setVia} refNo={refNo} onRef={setRefNo} />}</> : <Segments label="Direction" value={way} onChange={setWay} options={[['more', 'They owe the store'], ['less', line.type === 'OPENING' ? 'They paid in advance' : 'They owe less']]} />}
         <Field label="Amount">{(p) => <MoneyInput {...p} data-autofocus value={amount} onChange={setAmount} />}</Field><Field label={!pays ? 'Reason' : where === 'OTHER' ? 'How was it paid?' : 'Note (optional)'}>{(p) => <input {...p} className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>{!pays && <ProductField value={product} onChange={setProduct} />}
         {drawer && <DrawerNote minor={cashNow - cashWas} shift={!!shiftId} />}{!!amount && <p className="text-lg">After this: <strong className="tab-nums">{owesText(c.balanceMinor - line.amountMinor + signed)}</strong></p>}
         <ErrorNote error={act.error} /><Button type="submit" look="main" busy={act.busy} disabled={!amount || (drawer && !shiftId) || ((!pays || where === 'OTHER') && !note.trim())}>Save the change</Button>

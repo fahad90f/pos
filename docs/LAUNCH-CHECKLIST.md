@@ -32,8 +32,8 @@ Everything the software can check by itself has been checked; see the [test repo
 | ☐ | An uptime monitor watches `/health/ready` |
 | ☐ | The size of your shop is within the [measured limits](TEST-REPORT.md#measured-limits) |
 | ☐ | Discount limit, return period and the largest cash difference in **Settings** suit you |
-| ☐ | Sales paid by card or transfer outside the app: everyone records them as *Drop to safe* with a note, so the drawer matches |
+| ☐ | Everyone at the till chooses **Online** for EasyPaisa, JazzCash and bank transfers, and looks in your account before finishing the sale |
 
 ## Does not apply
 
-Checking payment methods, terminals and refunds to cards: this version has no payment processing. See [DECISIONS.md](DECISIONS.md#left-out-payments).
+Checking card terminals, payment gateways and refunds to cards: this version does not move any money itself. See [DECISIONS.md](DECISIONS.md#payments-cash-online-and-khata).

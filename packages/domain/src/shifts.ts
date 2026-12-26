@@ -1,6 +1,7 @@
 import { AppError, conflict, invalid, type ApprovalUseRec, type Rec, type ShiftRec } from '@pos/contracts';
 import type { View } from './state.ts';
 import { newId, type Tx } from './tx.ts';
+import { onlineInShift, onlineTotals } from './online.ts';
 import { postDrawer, requireOpenShift } from './selling.ts';
 
 export function openShift(tx: Tx, registerId: string, openingMinor: number, countLines: ShiftRec['countLines']): ShiftRec {
@@ -57,7 +58,7 @@ export function closeShift(tx: Tx, id: string, note: string, approvals: Approval
     if (!any && !approvals.some((a) => a.action === 'SHIFT_VARIANCE')) throw new AppError(403, 'APPROVAL_REQUIRED', 'An admin must approve this cash difference.', { details: { needs: [{ action: 'SHIFT_VARIANCE', text: 'Cash difference' }] } });
   }
   const sum = shiftSummary(tx, id);
-  const r = tx.update('shifts', s, { status: 'CLOSED', closedAt: tx.stamp.at, closedById: tx.actor.id, closedByName: tx.actor.name, note, approvals, report: { movements: sum.by, expectedMinor: sum.expectedMinor, countedMinor: s.countedMinor, varianceMinor: v } });
+  const r = tx.update('shifts', s, { status: 'CLOSED', closedAt: tx.stamp.at, closedById: tx.actor.id, closedByName: tx.actor.name, note, approvals, report: { movements: sum.by, online: onlineTotals(onlineInShift(tx.state, id)), expectedMinor: sum.expectedMinor, countedMinor: s.countedMinor, varianceMinor: v } });
   tx.audit('shift.close', id, s.number, { expectedMinor: sum.expectedMinor, countedMinor: s.countedMinor, varianceMinor: v });
   return r;
 }

@@ -5,6 +5,7 @@ export * from './stock.ts';
 export * from './pricing.ts';
 export * from './selling.ts';
 export * from './shifts.ts';
+export * from './online.ts';
 export * from './credit.ts';
 export * from './catalog.ts';
 export * from './generate.ts';
