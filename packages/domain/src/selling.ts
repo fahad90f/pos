@@ -80,20 +80,22 @@ export function returnedSoFar(tx: { state: Tx['state'] }, sale: SaleRec): Map<st
 export interface ReturnLineInput { saleLineId: string; qty: number; disposition: 'sellable' | 'damaged' | 'quarantine'; serials?: string[] }
 /** Each amount is the cumulative entitlement less what was already refunded, so the last unit absorbs any rounding. */
 export function priceReturn(view: { state: Tx['state'] }, sale: SaleRec, input: ReturnLineInput[]) {
-  const prior = returnedSoFar(view, sale); const seen = new Map<string, number>();
+  const prior = returnedSoFar(view, sale); const seen = new Set<string>();
   if (!input.length) throw invalid('lines', 'Choose at least one item to return.');
   const totals: TotalsRec = { grossMinor: 0, discountMinor: 0, netMinor: 0, taxMinor: 0, totalMinor: 0 };
   const lines = input.map((r, i) => {
     const l = sale.lines.find((x) => x.id === r.saleLineId); if (!l) throw invalid(`lines.${i}.saleLineId`, 'That line is not on this receipt.');
-    if (seen.has(l.id)) throw invalid(`lines.${i}`, 'Combine quantities of the same receipt line.');
-    seen.set(l.id, 1);
-    const p = prior.get(l.id)!;
+    // Units of one line may come back in different conditions, once per condition.
+    const key = `${l.id}:${r.disposition}`; if (seen.has(key)) throw invalid(`lines.${i}`, 'Combine quantities of the same receipt line.');
+    seen.add(key);
+    const running = prior.get(l.id)!; const p = { ...running };
     if (r.qty <= 0 || !Number.isSafeInteger(r.qty)) throw invalid(`lines.${i}.qty`, 'Enter a quantity to return.');
     if (p.qty + r.qty > l.qty) throw conflict('RETURN_EXCEEDS', `${l.sku}: only ${(l.qty - p.qty) / 10 ** l.scale} can still be returned.`, { saleLineId: l.id, returnable: l.qty - p.qty });
     const part = (k: 'grossMinor' | 'discountMinor' | 'netMinor' | 'taxMinor' | 'costMinor') => mulDiv(l[k], p.qty + r.qty, l.qty) - p[k];
     const netMinor = part('netMinor'); const taxMinor = part('taxMinor');
     const line = { saleLine: l, prior: p, qty: r.qty, disposition: r.disposition, serials: r.serials ?? [], grossMinor: part('grossMinor'), discountMinor: part('discountMinor'), taxMinor, netMinor, totalMinor: netMinor + taxMinor, costMinor: part('costMinor') };
-    for (const k of Object.keys(totals) as (keyof TotalsRec)[]) totals[k] += line[k];
+    for (const k of Object.keys(totals) as (keyof TotalsRec)[]) { totals[k] += line[k]; running[k] += line[k]; }
+    running.qty += r.qty; running.costMinor += line.costMinor;
     return line;
   });
   return { lines, totals };

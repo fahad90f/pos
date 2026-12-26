@@ -107,7 +107,8 @@ export function priceCart(view: View, cart: CartRec, o: { now: Date; locationId:
     if (g.all > Math.ceil((g.list * settings.discounts.maxCombinedBps) / 10_000)) throw invalid('discount', `${g.sku}: total discount is above the store maximum of ${settings.discounts.maxCombinedBps / 100}%.`);
     if (!o.canOverride && !needs.length && g.given > Math.ceil((g.list * settings.discounts.cashierMaxBps) / 10_000)) needs.push({ action: 'DISCOUNT', text: `Discount on ${g.sku} is above the cashier limit of ${settings.discounts.cashierMaxBps / 100}%.` });
   }
-  if (overridden && !o.canOverride) needs.push({ action: 'PRICE_OVERRIDE', text: 'A price was changed by hand.' });
+  const unpriced = lines.find((l) => l.price.listMinor === 0);
+  if ((overridden || unpriced) && !o.canOverride) needs.push({ action: 'PRICE_OVERRIDE', text: unpriced ? `${unpriced.sku} has no price in the catalog.` : 'A price was changed by hand.' });
   const fingerprint = createHash('sha256').update(canonicalJson({ c: cart, l: lines.map((l) => [l.lineId, l.variantId, l.qty, l.unitPriceMinor, l.discountMinor, l.taxMinor, l.totalMinor, l.promotionId]), t: totals, loc: o.locationId, tax: tax.id })).digest('hex');
   return { lines, totals, taxName: tax.name, shortages: shortages(view, cart.lines, o.locationId), needs, fingerprint };
 }

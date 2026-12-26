@@ -5,11 +5,12 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import { z, type ZodType } from 'zod';
-import { AppError, can, canonicalJson, denied, type Permission, type UserRec } from '@pos/contracts';
+import { AppError, can, canonicalJson, denied, plainMessages, type Permission, type UserRec } from '@pos/contracts';
 import type { Actor, State, Tx } from '@pos/domain';
 import { digestOf, type App } from './app.ts';
 import { actorOf, type Auth, type SessionRec } from './auth.ts';
 
+plainMessages();
 export const COOKIE = 'pos_sid';
 type Infer<T> = T extends ZodType ? z.infer<T> : undefined;
 export interface RouteOpts<B extends ZodType | undefined, Q extends ZodType | undefined> {
