@@ -6,7 +6,7 @@ import { api, qs } from '../lib/api.ts';
 import { shiftDay, today } from '../lib/format.ts';
 import { useDebounced, useGet } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
-import { Button, Dialog, cx, toast } from '../ui/kit.tsx';
+import { Button, Dialog, Notice, cx, toast } from '../ui/kit.tsx';
 
 /* ---------- Page frame ---------- */
 export function Page({ title, sub, actions, back, children, narrow }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; back?: [string, string]; children: ReactNode; narrow?: boolean }) {
@@ -129,3 +129,16 @@ export const Stat = ({ label, value, note, to, tone }: { label: string; value: R
   const body = <><span className="block text-soft">{label}</span><span className={cx('mt-0.5 block text-[1.45rem] leading-tight font-semibold tab-nums', tone === 'bad' && 'text-bad', tone === 'warn' && 'text-warn')}>{value}</span>{note && <span className="mt-0.5 block text-[0.9rem] text-soft">{note}</span>}</>;
   return to ? <Link to={to} className="panel block px-4 py-3 hover:border-[#9db3ad]">{body}</Link> : <div className="panel px-4 py-3">{body}</div>;
 };
+
+/** Holds an open form steady when its record changes elsewhere. An untouched form follows the new values. One that was touched keeps its text and says what happened, and its save is refused until the new values are loaded. */
+export function Keep<T extends { version: number }>({ value, children }: { value: T; children: (shown: T, saved: () => void) => ReactNode }) {
+  const [old, setOld] = useState(value); const [touched, setTouched] = useState(false); const late = value.version !== old.version; const shown = late ? old : value;
+  if (late && !touched) setOld(value); // During the render, not after it: a key pressed in between would go to a form that is about to be replaced.
+  const touch = () => setTouched(true);
+  return (
+    <div className="space-y-4">
+      {late && touched && <Notice tone="warn" title="Someone else changed this while you were editing" actions={<Button small onClick={() => { setOld(value); setTouched(false); }}>Load the new version</Button>}>Your text is still here. Load the new version, then make your change again, so nothing of theirs is lost.</Notice>}
+      <div key={shown.version} onInputCapture={touch} onClickCapture={(e) => { if ((e.target as HTMLElement).closest('button')) touch(); }}>{children(shown, () => setTouched(false))}</div>
+    </div>
+  );
+}

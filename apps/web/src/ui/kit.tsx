@@ -1,5 +1,5 @@
 import { AlertTriangle, CircleAlert, CircleCheck, Info, LoaderCircle, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, messageOf } from '../lib/api.ts';
 
@@ -90,7 +90,7 @@ export function Overlays() {
   const answer = (v: boolean) => { q?.done(v); setQ(null); };
   return (
     <>
-      <div ref={box} popover="manual" aria-live="polite" className="toasts fixed inset-auto top-3 left-1/2 m-0 w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 space-y-2 border-0 bg-transparent p-0">
+      <div ref={box} popover="manual" aria-live="polite" className={cx('toasts fixed inset-auto m-0 w-[min(460px,calc(100vw-2rem))] space-y-2 border-0 bg-transparent p-0', location.pathname.startsWith('/cashier') ? 'bottom-4 left-4' : 'top-3 left-1/2 -translate-x-1/2')}>
         {items.map((t) => (
           <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'} className="flex items-center gap-3 rounded-lg bg-ink py-1.5 pr-1.5 pl-4 text-white shadow-xl">
             <span aria-hidden className={cx('size-2.5 flex-none rounded-full', t.tone === 'bad' ? 'bg-[#ff8a80]' : t.tone === 'warn' ? 'bg-[#ffcf70]' : 'bg-[#6fd39a]')} />
@@ -120,3 +120,11 @@ export const Thumb = ({ id, size = 40, name }: { id: string | null; size?: numbe
   ? <img src={`/api/v1/media/${id}`} alt="" loading="lazy" width={size} height={size} style={{ width: size, height: size }} className="flex-none rounded-md bg-page object-cover" />
   : <span aria-hidden style={{ width: size, height: size }} className="grid flex-none place-items-center rounded-md bg-[#e4eae8] text-sm font-semibold text-soft">{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>;
 export const Swatch = ({ color }: { color: string | null }) => (color ? <span aria-hidden style={{ background: color }} className="inline-block size-4 flex-none rounded-full border border-black/25" /> : null);
+
+/** Catches a screen that fails to draw, so the rest of the app and anything already saved stays usable. */
+export class Guard extends Component<{ at: string; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  override componentDidUpdate(old: { at: string }) { if (this.state.failed && old.at !== this.props.at) this.setState({ failed: false }); }
+  override render() { return this.state.failed ? <main className="mx-auto max-w-lg p-6"><Notice tone="bad" title="This screen stopped working" actions={<><Button onClick={() => this.setState({ failed: false })}>Try again</Button><Button onClick={() => location.reload()}>Reload the page</Button></>}>Nothing that was already saved is affected. If it happens again, tell whoever looks after this app what you pressed.</Notice></main> : this.props.children; }
+}

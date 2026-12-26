@@ -1,4 +1,5 @@
 import { TABLES, normKey, type BalanceRec, type ProductRec, type Rec, type TableName, type VariantRec } from '@pos/contracts';
+import { stamp } from './time.ts';
 
 export interface Change { t: TableName; id: string; r: unknown }
 export type Tables = { [K in TableName]: Map<string, Rec<K>> };
@@ -210,7 +211,14 @@ export function availableOf(view: View, variantId: string, locationId: string): 
   const v = view.get('variants', variantId);
   if (!v) return 0;
   if (v.components.length) return Math.min(...v.components.map((c) => Math.floor(availableOf(view, c.variantId, locationId) / c.qty)));
-  return view.get('balances', balanceId(variantId, locationId))?.sellable.q ?? 0;
+  return (view.get('balances', balanceId(variantId, locationId))?.sellable.q ?? 0) - expiredOf(view, variantId, locationId);
+}
+/** Units still on the shelf whose date has passed. They stay in stock and in its value until written off, but cannot be sold. */
+function expiredOf(view: View, variantId: string, locationId: string): number {
+  const ids = view.state.lotsByVariant.get(variantId); const s = view.state.settings; if (!ids || !s?.catalog.blockExpired) return 0;
+  const today = stamp(new Date(), s.timeZone).businessDate; let q = 0;
+  for (const id of ids) { const l = view.get('lots', id); if (l && l.locationId === locationId && l.expiry && l.expiry < today) q += l.qty; }
+  return q;
 }
 
 /** What can be sold against the reorder level. Never stocked counts as zero; a bundle has no level of its own. Every screen and report uses this one rule. */

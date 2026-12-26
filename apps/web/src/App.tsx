@@ -3,7 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { Incident, Landing, LockScreen, Login, Setup } from './auth/pages.tsx';
 import { Prompts } from './auth/prompts.tsx';
 import { useSession } from './lib/session.tsx';
-import { Notice, Overlays, Spinner } from './ui/kit.tsx';
+import { Guard, Notice, Overlays, Spinner } from './ui/kit.tsx';
 
 const Till = lazy(() => import('./till/index.tsx'));
 const Admin = lazy(() => import('./admin/index.tsx'));
@@ -19,7 +19,7 @@ export function App() {
   return (
     <BrowserRouter>
       <Prompts>
-        <Suspense fallback={<Spinner />}>
+        <Suspense fallback={<Spinner />}><Guard at="all">
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/setup" element={<Setup />} />
@@ -28,7 +28,7 @@ export function App() {
             <Route path="/cashier/*" element={<Gate><Till /></Gate>} />
             <Route path="/admin/*" element={<Gate admin><Admin /></Gate>} />
             <Route path="*" element={<main className="mx-auto max-w-lg p-6"><Notice title="This page does not exist" actions={<Link className="btn" to="/">Go to the start</Link>} /></main>} />
-          </Routes>
+          </Routes></Guard>
         </Suspense>
       </Prompts>
       <Overlays />

@@ -9,7 +9,7 @@ import { useSession } from '../lib/session.tsx';
 import { Amount, Field, Form, Pick, Text, Tick } from '../ui/fields.tsx';
 import { Button, ErrorNote, Loaded, Notice, Tabs, ask, toast } from '../ui/kit.tsx';
 import { Table } from '../ui/table.tsx';
-import { Page, useFilters, useLookups } from './common.tsx';
+import { Keep, Page, useFilters, useLookups } from './common.tsx';
 
 type All = SettingsRec & { activeTax: TaxVersionRec | null; posted: boolean; today: string };
 const TABS: [string, string][] = [['store', 'Store'], ['tax', 'Tax'], ['receipt', 'Receipts'], ['selling', 'Selling'], ['drawer', 'Drawer'], ['scanner', 'Scanner'], ['catalog', 'Catalog'], ['security', 'Security'], ['backups', 'Backups']];
@@ -17,11 +17,11 @@ const int = (min: number, max: number) => z.number({ error: 'Enter a number.' })
 
 export function SettingsPage() {
   const f = useFilters(); const tab = f.get('tab', 'store'); const q = useGet<All>('/settings', ['settings']); const { reload } = useSession();
-  const save = async (s: All, patch: object) => { await api.patch('/settings', { ...patch, expectedVersion: s.version }); await Promise.all([q.refetch(), reload()]); toast('Settings saved.'); };
+  const save = async (s: All, patch: object, saved: () => void) => { await api.patch('/settings', { ...patch, expectedVersion: s.version }); saved(); await Promise.all([q.refetch(), reload()]); toast('Settings saved.'); };
   return (
     <Page title="Settings" narrow>
       <Tabs label="Settings" tabs={TABS} value={tab} onChange={(t) => f.set({ tab: t })} />
-      <Loaded q={q}>{(s) => <div key={`${tab}${s.version}`} className="panel p-5">{tab === 'tax' ? <Tax s={s} onSaved={async () => { await Promise.all([q.refetch(), reload()]); }} /> : <Section tab={tab} s={s} save={(p) => save(s, p)} />}</div>}</Loaded>
+      <Loaded q={q}>{(now) => <Keep key={tab} value={now}>{(s, saved) => <div className="panel p-5">{tab === 'tax' ? <Tax s={s} onSaved={async () => { saved(); await Promise.all([q.refetch(), reload()]); }} /> : <Section tab={tab} s={s} save={(p) => save(s, p, saved)} />}</div>}</Keep>}</Loaded>
     </Page>
   );
 }

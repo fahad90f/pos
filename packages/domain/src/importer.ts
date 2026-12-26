@@ -117,6 +117,8 @@ export async function planImport(state: State, rows: SourceRow[], o: ImportOptio
       if (!p.productCode) { if (fam) p.productCode = `${o.idPrefix}-${slugCode(fam)}`; else err('supplier_family', '', 'REQUIRED', 'the supplier family key is blank, so no product code can be made.', 'Fill in the supplier family key.'); }
       if (!p.sku) { if (item) p.sku = `${o.idPrefix}-${slugCode(item)}`; else err('supplier_item', '', 'REQUIRED', 'the supplier item ID is blank, so no SKU can be made.', 'Fill in the supplier item ID.'); }
     }
+    // A known SKU already says which product it belongs to, so a plain price list needs no product codes.
+    if (p.sku && !p.productCode && (o.mode === 'UPDATE' || o.mode === 'PRICES')) { const vid = state.skuIndex.get(normKey(p.sku)); p.productCode = vid ? state.get('products', state.get('variants', vid)!.productId)!.code : p.sku; }
     p.productName = text('product_name', 200); p.category = text('category', 80); p.brand = text('brand', 80);
     for (const f of optionFields) { const v = text(f, 80); if (v) p.options[f.slice(7)] = v; }
     p.price = number('price', dec, `an amount like 1590 or 1590.50`); p.cost = number('cost', dec, 'an amount like 950'); p.reorder = number('reorder_level', 0, 'a whole number of units');

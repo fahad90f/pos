@@ -67,13 +67,13 @@ export function Setup() {
     </Sheet>
   );
 }
-/** Covers the till without unmounting it, so the cart is still there after unlocking. */
+/** Covers the screen until the same person unlocks it, without unmounting it, so the cart is still there. Browsers close a dialog on a second Escape even when the first was refused, so it opens itself again. */
 export function LockScreen() {
   const { me, setMe } = useSession(); const [kind, setKind] = useState<'pin' | 'password'>(me!.user.hasPin ? 'pin' : 'password'); const [secret, setSecret] = useState(''); const act = useAction(); const box = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLDialogElement>(null); useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []); useEffect(() => { box.current?.focus(); }, [kind]);
   return (
-    <dialog ref={ref} aria-label="Till locked" onCancel={(e) => e.preventDefault()} className="m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-page p-4 text-ink open:grid open:place-items-center">
-      <form className="panel w-full max-w-sm space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); void act.run(async () => setMe(await api.post<Me>('/auth/unlock', { secret, kind }))).finally(() => setSecret('')); }}>
+    <dialog ref={ref} aria-label="Till locked" onCancel={(e) => e.preventDefault()} onClose={() => { if (ref.current?.isConnected && !ref.current.open) ref.current.showModal(); }} className="m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-page p-4 text-ink open:grid open:place-items-center">
+      <form className="panel w-full max-w-sm space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); const typed = secret; setSecret(''); void act.run(async () => setMe(await api.post<Me>('/auth/unlock', { secret: typed, kind }))); }}>
         <div className="flex items-center gap-3"><Lock aria-hidden /><div><h1>Locked</h1><p className="text-soft">Signed in as {me!.user.name}</p></div></div>
         {me!.user.hasPin && <Segments label="Unlock with" value={kind} onChange={setKind} options={[['pin', 'PIN'], ['password', 'Password']]} />}
         <Field label={kind === 'pin' ? 'PIN' : 'Password'}>{(p) => <input {...p} ref={box} className="input" type="password" inputMode={kind === 'pin' ? 'numeric' : undefined} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}</Field>

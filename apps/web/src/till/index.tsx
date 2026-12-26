@@ -6,7 +6,7 @@ import { AccountDialog } from '../auth/account.tsx';
 import { api } from '../lib/api.ts';
 import { useGet } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
-import { Notice, ask, cx, toast } from '../ui/kit.tsx';
+import { Guard, Notice, ask, cx, toast } from '../ui/kit.tsx';
 import { LostReply, readPending } from './Pay.tsx';
 import { ReceiptList, ReceiptPage, ReturnPage } from './Receipts.tsx';
 import { Sell, type Open } from './Sell.tsx';
@@ -24,7 +24,7 @@ function Screen() {
   const mine = me.shift?.operatorId === me.user.id; const ready = !!me.register && !!me.shift && mine;
   let body: ReactNode;
   if (!me.register) body = <ChooseRegister />; else if (!me.shift) body = <OpenShift />; else if (!mine) body = <Handover />; else if (me.shift.status === 'COUNTING') body = <ShiftPage />;
-  else body = <Routes><Route index element={<Sell open={open} setOpen={setOpen} />} /><Route path="receipts" element={<ReceiptList />} /><Route path="receipts/:id" element={<ReceiptPage />} /><Route path="return/:id" element={<ReturnPage />} /><Route path="shift" element={<ShiftPage />} /><Route path="*" element={<Navigate to="/cashier" replace />} /></Routes>;
+  else body = <Guard at={at.pathname}><Routes><Route index element={<Sell open={open} setOpen={setOpen} />} /><Route path="receipts" element={<ReceiptList />} /><Route path="receipts/:id" element={<ReceiptPage />} /><Route path="return/:id" element={<ReturnPage />} /><Route path="shift" element={<ShiftPage />} /><Route path="*" element={<Navigate to="/cashier" replace />} /></Routes></Guard>;
   const tab = ({ isActive }: { isActive: boolean }) => cx('flex min-h-11 items-center rounded-md px-3 font-medium', isActive ? 'bg-white text-ink' : 'text-[#dbe5e2] hover:bg-white/10');
   return (
     <div className="flex h-dvh flex-col">

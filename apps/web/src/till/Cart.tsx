@@ -12,7 +12,7 @@ import { CartDialog, LineDialog } from './dialogs.tsx';
 import type { Open } from './Sell.tsx';
 import { useTill, type Line } from './state.tsx';
 
-const Key = ({ k }: { k: string }) => <kbd className="hidden rounded border border-current px-1 text-[0.78rem] opacity-70 xl:inline">{k}</kbd>;
+const Key = ({ k }: { k: string }) => <kbd className="hidden rounded border border-current px-1 text-[0.78rem] opacity-85 xl:inline">{k}</kbd>;
 
 export function CartPane({ setOpen, online, onNext, onClear, onSerial, focusScan }: { setOpen: (o: Open) => void; online: boolean; onNext: () => void; onClear: () => void; onSerial: (v: VariantBrief) => void; focusScan: () => void }) {
   const t = useTill(); const { shortcuts } = useMe().config; const nav = useNavigate(); const { cart, quote } = t; const [edit, setEdit] = useState<string | null>(null); const [extras, setExtras] = useState(false); const list = useRef<HTMLUListElement>(null);

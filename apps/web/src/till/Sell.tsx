@@ -34,7 +34,7 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
     if (item.tracking === 'SERIAL' && !serials.length) { if (item.available <= 0) { beep(false, scanner.beep); setHeard({ tone: 'bad', text: `${item.sku} is sold out here.` }); } else setSerial(item); return; }
     if (serials.length && t.cart.lines.some((l) => l.item.id === item.id && l.serials.includes(serials[0]!))) { beep(false, scanner.beep); setHeard({ tone: 'bad', text: `Serial ${serials[0]} is already in the cart.` }); return; }
     const r = t.add(item, undefined, serials); beep(r.ok, scanner.beep);
-    setHeard(r.ok ? { tone: 'ok', text: `${item.productName} ${item.optionText}, ${qty(r.line.qty, item.scale)} in cart` } : { tone: 'bad', text: r.message });
+    setHeard(r.ok ? { tone: 'ok', text: `${[item.productName, item.optionText].filter(Boolean).join(' ')}, ${qty(r.line.qty, item.scale)} in cart` } : { tone: 'bad', text: r.message });
   }, [t, scanner.beep]);
   const putRef = useRef(put); putRef.current = put;
 

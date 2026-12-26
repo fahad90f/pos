@@ -5,7 +5,7 @@ import { AccountDialog } from '../auth/account.tsx';
 import { api } from '../lib/api.ts';
 import { useCan, useMe, useSession } from '../lib/session.tsx';
 import { ReceiptPage } from '../till/Receipts.tsx';
-import { Notice, cx, toast } from '../ui/kit.tsx';
+import { Guard, Notice, cx, toast } from '../ui/kit.tsx';
 import { usePref } from './common.tsx';
 import { NewProduct } from './create.tsx';
 import { Dashboard } from './dashboard.tsx';
@@ -54,7 +54,7 @@ export default function Admin() {
         {me.pendingTax && <Notice tone="warn" className="rounded-none border-x-0 border-t-0">Sales are off until you choose how this store handles tax. <Link className="linkish" to="/admin/settings?tab=tax">Choose now</Link></Notice>}
         {slow && !online && <Notice tone="bad" className="rounded-none border-x-0 border-t-0" title="No connection to the store server"><span className="inline-flex items-center gap-2"><WifiOff size={17} aria-hidden />What you see may be out of date. Changes cannot be saved until it returns; what you typed stays here.</span></Notice>}
         <div id="content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">
-          <Routes>
+          <Guard at={at.pathname + at.search}><Routes>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Products />} /><Route path="products/new" element={<NewProduct />} /><Route path="products/:id" element={<ProductPage />} /><Route path="products/:id/generate" element={<GeneratePage />} /><Route path="items/:id" element={<ItemPage />} /><Route path="labels" element={<Labels />} /><Route path="lists" element={<Lists />} />
             <Route path="imports" element={<Imports />} /><Route path="imports/new" element={<ImportWizard />} /><Route path="offers" element={<Offers />} />
@@ -63,7 +63,7 @@ export default function Admin() {
             <Route path="registers" element={<Registers />} /><Route path="expenses" element={<Expenses />} /><Route path="reports" element={<ReportIndex />} /><Route path="reports/:name" element={<ReportPage />} />
             <Route path="staff" element={<StaffPage />} /><Route path="audit" element={<AuditPage />} /><Route path="backups" element={<BackupsPage />} /><Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
-          </Routes>
+          </Routes></Guard>
         </div>
       </div>
       {drawer && <div className="fixed inset-0 z-40 lg:hidden"><button type="button" aria-label="Close menu" className="absolute inset-0 bg-black/45" onClick={() => setDrawer(false)} /><nav aria-label="Back office" className="absolute inset-y-0 left-0 flex w-72 flex-col bg-ink text-white"><div className="flex min-h-14 items-center px-3"><span className="min-w-0 flex-1 truncate font-semibold">{me.config.store.name}</span><button type="button" aria-label="Close menu" autoFocus className="grid size-11 place-items-center rounded-md hover:bg-white/10" onClick={() => setDrawer(false)}><X size={21} aria-hidden /></button></div><div className="min-h-0 flex-1 overflow-y-auto">{links(false)}</div>{foot(false)}</nav></div>}
