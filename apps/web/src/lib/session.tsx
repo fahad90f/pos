@@ -16,7 +16,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Session['state']>('loading');
   const [error, setError] = useState<ApiError | null>(null);
   const [online, setOnline] = useState(false);
-  const setMe = useCallback((m: Me | null) => { if (m) { setCsrf(m.csrf); setFormat(m.config); } else client.clear(); setRaw(m); setState('ready'); setError(null); }, []);
+  const signedIn = useRef(false);
+  // Forget one person's data when they leave. With nobody signed in there is nothing to forget, and clearing would strand a page that is still loading.
+  const setMe = useCallback((m: Me | null) => { if (m) { setCsrf(m.csrf); setFormat(m.config); } else if (signedIn.current) client.clear(); signedIn.current = !!m; setRaw(m); setState('ready'); setError(null); }, []);
   const reload = useCallback(async () => {
     try { setMe(await api.get<Me>('/auth/me')); }
     catch (e) { const x = e as ApiError; if (x.status === 401) setMe(null); else { setError(x); setState((s) => (s === 'loading' ? 'failed' : s)); } }

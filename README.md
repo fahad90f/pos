@@ -69,6 +69,7 @@ On a machine without the development packages, use `node dist/api/cli.mjs backup
 | [Cashier guide](docs/CASHIER-GUIDE.md) | Two pages for the till |
 | [Admin guide](docs/ADMIN-GUIDE.md) | Products, imports, stock, staff, reports |
 | [Operations](docs/OPERATIONS.md) | Backup, restore, updates, outages, monitoring |
+| [Vercel](docs/VERCEL.md) | A trial on Vercel, and why the shop does not belong there |
 | [Launch checklist](docs/LAUNCH-CHECKLIST.md) | What to confirm before real sales |
 
 | For developers | |

@@ -25,6 +25,7 @@ In the acceptance list, A12 does not apply, nor do the mixed-payment and credit 
 | Two roles | Cashier and admin | One shop. The permission list behind them is finer, so roles can be added. |
 | Offline | The till keeps the cart and waits. It does not sell while the server cannot be reached. | Two tills selling offline could sell the same unit. Run the server in the shop to be safe from internet outages. |
 | Approvals and sign-in limits | Kept in memory | They are short. A restart clears them, which only means asking again. |
+| Hosts that delete files, such as Vercel | The server refuses to open a store there unless the owner allows a trial. Every screen of a trial carries a warning. | An empty store would look normal and lose every sale at the next stop |
 | Received units that were rejected | Recorded on the delivery, never in stock | Only goods you accept have value |
 | Bundles | Selling a bundle takes its parts out of stock | Stock lives in one place only |
 | Deleting a customer | Personal details are removed, receipts stay | Sales history must add up |

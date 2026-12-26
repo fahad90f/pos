@@ -11,3 +11,5 @@ docs
 *.log
 *.key
 *.rposbak
+.vercel
+vercel.json

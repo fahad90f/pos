@@ -4,11 +4,12 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **87 of 87 passed** in 10 files |
-| Browser, `npm run test:e2e` | **87 of 87 passed** |
+| Server and rules, `npm test` | **91 of 91 passed** in 11 files |
+| Browser, `npm run test:e2e` | **88 of 88 passed** |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
 | Docker installation, restart, restore, move to a second machine | Done once by hand, worked |
+| Vercel, both services with `vercel dev --local` | Done once by hand, worked. Never deployed. See [VERCEL.md](VERCEL.md) |
 
 **Not ready for real money yet.** The software checks pass, but nobody has tried a real printer, a real scanner or your tax setting. Those are in the [launch checklist](LAUNCH-CHECKLIST.md).
 

@@ -51,7 +51,7 @@ async function checked(method: string, path: string, body: unknown, o: CallOptio
   const res = await send(method, path, body, o);
   if (res.ok) return res;
   const data = (await res.json().catch(() => null)) as ApiErrorBody | null;
-  const err = new ApiError(res.status, data?.code ? data : { code: 'SERVER', message: res.status >= 500 ? 'The server had a problem. Nothing was changed.' : `Request failed (${res.status}).` });
+  const err = new ApiError(res.status, data?.code ? data : { code: 'SERVER', message: res.status === 413 ? 'That file is too large for this server.' : res.status >= 500 ? 'The server had a problem. Nothing was changed.' : `Request failed (${res.status}).` });
   if (err.code === 'REAUTH_REQUIRED' && (await confirmPassword())) return checked(method, path, body, o);
   if (err.code === 'SIGNED_OUT') onSignal('signed-out');
   if (err.code === 'LOCKED') onSignal('locked');

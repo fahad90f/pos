@@ -56,7 +56,7 @@ export class Router {
     this.routes.push({ method, path, opts: o as Registered['opts'] });
     this.f.route({
       method, url: `/api/v1${path}`, handler: async (req, reply) => {
-        const { app, auth } = this; if (!app.ready) throw new AppError(503, app.incident ? 'RECOVERY_INCIDENT' : 'NOT_READY', app.incident ? `The store could not be opened safely. ${app.incident.message} ${app.incident.fix}` : 'The server is starting.', { details: app.incident ?? undefined });
+        const { app, auth } = this; if (!app.ready) throw new AppError(503, app.incident ? (app.incident.code ?? 'RECOVERY_INCIDENT') : 'NOT_READY', app.incident ? `The store could not be opened safely. ${app.incident.message} ${app.incident.fix}` : 'The server is starting.', { details: app.incident ?? undefined });
         const live = auth.resolve(req.cookies[COOKIE]); let user = live?.user; let session = live?.session;
         if (!o.public) {
           if (!live) throw new AppError(401, 'SIGNED_OUT', 'Sign in to continue.');
@@ -118,7 +118,7 @@ export async function buildServer(app: App, auth: Auth): Promise<{ fastify: Fast
   });
   const router = new Router(f, app, auth);
   f.get('/health/live', async () => ({ status: 'ok' }));
-  f.get('/health/ready', async (_r, reply) => { const free = Math.round(app.journal.freeBytes() / 1048576); const ok = app.ready && !app.journal.halted && !app.closing && free > 5; return reply.status(ok ? 200 : 503).send({ status: ok ? 'ready' : app.incident ? 'recovery-incident' : app.journal.halted ? 'writer-halted' : free <= 5 ? 'disk-full' : 'not-ready', sequence: app.state.seq, freeMb: free, lowDisk: free < app.cfg.minFreeMb, ...(app.incident ? { incident: app.incident.message } : {}) }); });
+  f.get('/health/ready', async (_r, reply) => { if (app.incident?.code) return reply.status(503).send({ status: 'temporary-disk', incident: app.incident.message }); const free = Math.round(app.journal.freeBytes() / 1048576); const ok = app.ready && !app.journal.halted && !app.closing && free > 5; return reply.status(ok ? 200 : 503).send({ status: ok ? 'ready' : app.incident ? 'recovery-incident' : app.journal.halted ? 'writer-halted' : free <= 5 ? 'disk-full' : 'not-ready', sequence: app.state.seq, freeMb: free, lowDisk: free < app.cfg.minFreeMb, ...(app.incident ? { incident: app.incident.message } : {}) }); });
   if (fs.existsSync(app.cfg.webDir)) await f.register(fastifyStatic, { root: app.cfg.webDir, wildcard: false, index: false, setHeaders: (r, p) => { r.header('cache-control', p.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
   f.setNotFoundHandler((req, reply) => { if (req.url.startsWith('/api/') || req.method !== 'GET' || !fs.existsSync(`${app.cfg.webDir}/index.html`)) return reply.status(404).send({ code: 'NOT_FOUND', message: 'That address does not exist.' }); return reply.header('cache-control', 'no-cache').type('text/html').send(fs.readFileSync(`${app.cfg.webDir}/index.html`)); });
   return { fastify: f, router };

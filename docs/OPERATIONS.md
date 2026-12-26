@@ -92,6 +92,8 @@ The page "The store is closed for safety" means a saved file is missing or damag
 3. If a disk or file system problem is behind it, fix that first.
 4. Restore the newest good backup as above.
 
+The page "This host cannot keep your sales" is something else: no data is damaged. The server runs on a host that deletes files, so it did not open a store. See [VERCEL.md](VERCEL.md).
+
 A damaged checkpoint alone is no problem. The app falls back to an older one or to the full history, and writes a line in the log.
 
 ## Other problems

@@ -13,8 +13,10 @@ const Bars = () => <span aria-hidden className="flex h-9 items-stretch gap-[3px]
 function Sheet({ title, sub, children, wide }: { title: string; sub?: ReactNode; children: ReactNode; wide?: boolean }) {
   return <main className="grid min-h-dvh place-items-center p-4"><div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'}`}><div className="mb-5"><Bars /></div><div className="panel p-6 sm:p-7"><h1>{title}</h1>{sub && <p className="mt-1 text-soft">{sub}</p>}<div className="mt-5">{children}</div></div></div></main>;
 }
+export const TrialNotice = ({ className }: { className?: string }) => <Notice tone="warn" {...(className ? { className } : {})}><strong>Trial.</strong> This host does not keep files. Everything here is erased without warning, so do not enter real sales.</Notice>;
 export function Incident({ error, retry }: { error: ApiError; retry: () => void }) {
   const d = error.details as { file?: string; fix?: string; message?: string } | undefined;
+  if (error.code === 'TEMPORARY_DISK') return <Sheet title="This host cannot keep your sales" sub="The store was not opened, so nothing can be lost." wide><Notice tone="warn" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p></Notice><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
   if (error.code === 'RECOVERY_INCIDENT') return <Sheet title="The store is closed for safety" sub="Saved data did not pass its checks, so nothing can be sold or changed until it is repaired." wide><Notice tone="bad" title={d?.message ?? error.message}><p className="mt-1">{d?.fix}</p>{d?.file && <p className="code mt-1 break-all">{d.file}</p>}</Notice><p className="mt-4 text-soft">The damaged files were left as they are. The restore steps are in docs/OPERATIONS.md.</p><Button className="mt-4" onClick={retry}>Check again</Button></Sheet>;
   return <Sheet title="Cannot reach the store server" sub={error.message}><p>Check that this device is on the shop network and that the server is running.</p><Button className="mt-4" look="main" onClick={retry}>Try again</Button></Sheet>;
 }
@@ -51,10 +53,11 @@ const SetupSchema = z.object({ code: z.string().trim().min(6, 'Enter the install
   if (['EXCLUSIVE', 'INCLUSIVE'].includes(v.taxMode)) { if (!v.taxName.trim()) c.addIssue({ code: 'custom', path: ['taxName'], message: 'Name the tax as it should print.' }); if (!v.taxRate) c.addIssue({ code: 'custom', path: ['taxRate'], message: 'Enter the rate.' }); }
 });
 export function Setup() {
-  const s = useGet<{ needsSetup: boolean }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone');
+  const s = useGet<{ needsSetup: boolean; temporary: boolean }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone');
   if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (!s.data) return <Spinner />; if (!s.data.needsSetup) return <Navigate to="/admin/login" replace />;
   return (
     <Sheet wide title="Set up your store" sub="Create the first admin account. The installation code was printed when the server started.">
+      {s.data.temporary && <TrialNotice className="mb-5" />}
       <Form schema={SetupSchema} defaults={{ code: '', storeName: '', address: '', phone: '', name: '', username: '', password: '', again: '', timeZone: 'Asia/Karachi', currency: 'PKR', taxMode: '', taxName: '', taxRate: null }} submit="Create store"
         onSubmit={async (v) => { const { again: _a, taxMode, taxName, taxRate, ...rest } = v; setMe(await api.post<Me>('/setup', { ...rest, tax: taxMode === 'NONE' || taxMode === 'LATER' ? { mode: taxMode } : { mode: taxMode, name: taxName, rateBps: taxRate } })); await nav('/admin', { replace: true }); }}>
         {(f) => { const mode = f.watch('taxMode'); return <>

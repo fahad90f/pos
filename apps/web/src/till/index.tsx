@@ -6,6 +6,7 @@ import { AccountDialog } from '../auth/account.tsx';
 import { api } from '../lib/api.ts';
 import { useGet } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
+import { TrialNotice } from '../auth/pages.tsx';
 import { Guard, Notice, ask, cx, toast } from '../ui/kit.tsx';
 import { LostReply, readPending } from './Pay.tsx';
 import { ReceiptList, ReceiptPage, ReturnPage } from './Receipts.tsx';
@@ -34,6 +35,7 @@ function Screen() {
         <span role="status" className={cx('ml-auto flex items-center gap-1.5 rounded px-2 py-1 text-[0.88rem] md:ml-0', online ? 'text-[#a9dccb]' : slow ? 'bg-[#ffcf70] font-semibold text-ink' : 'text-[#dbe5e2]')}>{online || !slow ? <Wifi size={17} aria-hidden /> : <WifiOff size={17} aria-hidden />}<span className={online ? 'hidden xl:inline' : ''}>{online ? 'Connected' : slow ? 'Offline' : 'Connecting'}</span></span>
         <UserMenu onAccount={() => setAccount(true)} onHelp={() => show('help')} />
       </header>
+      {me.temporary && <TrialNotice className="rounded-none border-x-0" />}
       {me.pendingTax && <Notice tone="warn" className="rounded-none border-x-0">Sales are off until an admin chooses how this store handles tax. {me.user.role === 'ADMIN' && <Link className="linkish" to="/admin/settings?tab=tax">Choose now</Link>}</Notice>}
       {slow && !online && <Notice tone="bad" className="rounded-none border-x-0" title="No connection to the store server">Sales are paused. Your cart is kept on this screen and nothing is recorded until the connection returns.</Notice>}
       {body}

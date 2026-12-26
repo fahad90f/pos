@@ -11,7 +11,7 @@ export interface Timing { n: number; queue: number[]; commit: number[] }
 /** Owns the committed state and the single writer queue. Every change to business data goes through `mutate` or `bulk`. */
 export class App {
   readonly cfg: Config; readonly log: Log; readonly events = new EventEmitter();
-  state = new State(); journal: Journal; ready = false; incident: { message: string; file: string; fix: string } | null = null;
+  state = new State(); journal: Journal; ready = false; incident: { code?: 'TEMPORARY_DISK'; message: string; file: string; fix: string } | null = null;
   recovery: { replayed: number; snapshot: number; ms: number; warnings: string[] } | null = null;
   readonly inFlight = new Set<string>(); readonly timing: Timing = { n: 0, queue: [], commit: [] };
   private tail: Promise<unknown> = Promise.resolve(); private sinceSnapshot = 0; closing = false;
@@ -32,6 +32,11 @@ export class App {
 
   async open(o: { readOnly?: boolean } = {}) {
     const t0 = performance.now(); this.state.freeze = this.cfg.testMode;
+    // On a host that throws files away, an empty store would look normal and lose every sale at the next stop. Nothing is created there unless the owner asks for a trial.
+    if (this.cfg.temporaryDisk && !this.cfg.allowTemporaryStore && !o.readOnly) {
+      this.incident = { code: 'TEMPORARY_DISK', message: 'This host does not keep files, so sales would be lost.', file: '', fix: 'Run the store on a machine with its own disk, as described in docs/SETUP.md. For a trial with made-up data only, set POS_ALLOW_TEMPORARY_STORE to 1 and deploy again.' };
+      this.log('error', 'The store was not opened', this.incident); return;
+    }
     try {
       const r = await this.journal.open(this.applier, o); this.state.seq = this.journal.seq;
       this.recovery = { replayed: r.replayed, snapshot: r.snapshot, warnings: r.warnings, ms: Math.round(performance.now() - t0) };

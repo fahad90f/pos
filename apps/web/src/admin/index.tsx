@@ -4,6 +4,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import { AccountDialog } from '../auth/account.tsx';
 import { api } from '../lib/api.ts';
 import { useCan, useMe, useSession } from '../lib/session.tsx';
+import { TrialNotice } from '../auth/pages.tsx';
 import { ReceiptPage } from '../till/Receipts.tsx';
 import { Guard, Notice, cx, toast } from '../ui/kit.tsx';
 import { usePref } from './common.tsx';
@@ -51,6 +52,7 @@ export default function Admin() {
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex flex-none items-center gap-2 bg-ink px-2 py-1 text-white lg:hidden"><button type="button" aria-label="Menu" aria-expanded={drawer} className="grid size-11 place-items-center rounded-md hover:bg-white/10" onClick={() => setDrawer(true)}><MenuIcon size={22} aria-hidden /></button><Link to="/admin" className="min-w-0 flex-1 truncate font-semibold">{me.config.store.name}</Link><button type="button" aria-label="Lock" className="grid size-11 place-items-center rounded-md hover:bg-white/10" onClick={lock}><Lock size={19} aria-hidden /></button></header>
+        {me.temporary && <TrialNotice className="rounded-none border-x-0 border-t-0" />}
         {me.pendingTax && <Notice tone="warn" className="rounded-none border-x-0 border-t-0">Sales are off until you choose how this store handles tax. <Link className="linkish" to="/admin/settings?tab=tax">Choose now</Link></Notice>}
         {slow && !online && <Notice tone="bad" className="rounded-none border-x-0 border-t-0" title="No connection to the store server"><span className="inline-flex items-center gap-2"><WifiOff size={17} aria-hidden />What you see may be out of date. Changes cannot be saved until it returns; what you typed stays here.</span></Notice>}
         <div id="content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">

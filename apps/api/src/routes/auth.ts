@@ -12,7 +12,7 @@ export function meOf(app: App, u: UserRec, s: SessionRec, recentAuth: boolean): 
   const st = app.state; const reg = s.registerId ? st.get('registers', s.registerId) : null; const shiftId = reg ? st.openShiftByRegister.get(reg.id) : undefined;
   return {
     user: { id: u.id, username: u.username, name: u.name, role: u.role, prefs: u.prefs, mfa: !!u.mfa, hasPin: !!u.pinHash, registerIds: u.registerIds, locationIds: u.locationIds }, permissions: [...ROLE_PERMISSIONS[u.role]], csrf: s.csrf, locked: s.locked,
-    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st),
+    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st), temporary: app.cfg.temporaryDisk,
     pendingTax: !activeTax(st, stamp(new Date(), st.settings!.timeZone).businessDate),
   };
 }
@@ -21,7 +21,7 @@ export function authRoutes(r: Router) {
   const setCookie = (c: Ctx, token: string | null) => c.reply.setCookie(COOKIE, token ?? '', { path: '/', httpOnly: true, sameSite: 'strict', secure: c.app.cfg.secureCookies, ...(token ? { maxAge: c.state.settings!.security.sessionHours * 3600 } : { maxAge: 0 }) });
   const me = (c: Ctx<unknown, unknown>, s = c.session) => { const session = c.state.get('sessions', s.id)!; return meOf(c.app, c.state.get('users', session.userId)!, session, c.auth.isRecent(s.id)); };
 
-  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, (c) => ({ needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name }));
+  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, (c) => ({ needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name, temporary: c.app.cfg.temporaryDisk }));
   r.post('/setup', {
     summary: 'Create the first admin with the one-use installation code', public: true,
     body: z.object({ code: z.string().min(6).max(100), name: z.string().min(1).max(80), username: z.string().min(3).max(60), password: Password, storeName: z.string().min(1).max(120), address: z.string().max(300).default(''), phone: z.string().max(60).default(''), timeZone: z.string().default('Asia/Karachi'), currency: z.string().length(3).default('PKR'), tax: z.discriminatedUnion('mode', [z.object({ mode: z.literal('LATER') }), z.object({ mode: z.literal('NONE') }), z.object({ mode: z.enum(['EXCLUSIVE', 'INCLUSIVE']), name: z.string().min(1).max(80), rateBps: z.number().int().min(1).max(10000) })]) }),
