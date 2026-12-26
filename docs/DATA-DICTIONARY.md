@@ -388,7 +388,7 @@ Issued receipts. Names, prices, tax, costs and store details are copied in, so l
 | `storeSnapshot` | { name, address, phone, email, logoMediaId, registrationFields, returnPolicy, footer, currency, decimals, taxName } |  |
 | `approvals` | list of { id, action, approverId, approverName, reason } | Admin approvals used |
 | `overrideReason` | string or null |  |
-| `credit` | { amountMinor, beforeMinor, dueOn } |  |
+| `credit` | { amountMinor, beforeMinor, dueOn, khataNo } |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |
@@ -566,6 +566,7 @@ Customer records. Anonymizing keeps receipts and removes personal details.
 | `active` | boolean | Off hides it without deleting history |
 | `mergedInto` | string or null |  |
 | `creditLimitMinor` | integer or empty | Money in minor units (paisa) |
+| `khatas` | list of { no, startedAt, byName, note } |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
 | `updatedAt` | string | Last change (UTC) |
@@ -590,6 +591,9 @@ The khata: every change to what a customer owes, with the document it came from.
 | `shiftId` | string or null | Refers to the shift |
 | `reason` | string | Why, as typed by the person |
 | `reversalOf` | string or null |  |
+| `productId` | string or empty | Refers to the product |
+| `productName` | string | Name of the product at that moment |
+| `correctionOf` | string |  |
 | `at` | string | When it was posted (UTC) |
 | `businessDate` | string | Trading day in the store’s time zone |
 | `offset` | string | UTC offset of the store at that moment |

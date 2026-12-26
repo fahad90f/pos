@@ -222,13 +222,13 @@ export function saveCustomer(tx: Tx, id: string | null, i: { name: string; phone
 /** Remove personal details but keep the sales they are attached to. Whoever still owes, or paid in advance, has to be settled first. */
 export function anonymizeCustomer(tx: Tx, id: string) {
   tx.must('customers', id, 'Customer'); if (creditBalance(tx, id)) throw conflict('KHATA_OPEN', 'This customer still has an open khata. Settle it to zero first.'); tx.audit('customer.anonymize', id, 'Customer');
-  for (const x of customerIds(tx.state, id)) tx.update('customers', tx.get('customers', x)!, { name: `Removed customer ${x.slice(-5)}`, phone: '', email: '', address: '', notes: '', marketingConsent: false, active: false });
+  for (const x of customerIds(tx.state, id)) tx.update('customers', tx.get('customers', x)!, { ...(tx.get('customers', x)!.khatas ? { khatas: tx.get('customers', x)!.khatas!.map((k) => ({ ...k, note: '' })) } : {}), name: `Removed customer ${x.slice(-5)}`, phone: '', email: '', address: '', notes: '', marketingConsent: false, active: false });
 }
 /** The receipts and the khata of the duplicate count for the one that stays. */
 export function mergeCustomers(tx: Tx, keepId: string, fromId: string) {
   if (keepId === fromId) throw invalid('fromId', 'Choose two different customers.'); const keep = tx.must('customers', keepId, 'Customer'); const from = tx.must('customers', fromId, 'Customer');
   if (!keep.active || !from.active) throw conflict('CUSTOMER_GONE', 'One of these customers was already merged or removed.');
   tx.audit('customer.merge', keepId, 'Customer', { from: fromId }); tx.update('customers', from, { active: false, mergedInto: keepId });
-  return tx.update('customers', keep, { phone: keep.phone || from.phone, email: keep.email || from.email, address: keep.address || from.address });
+  const khatas = keep.khatas ?? from.khatas; return tx.update('customers', keep, { ...(khatas ? { khatas } : {}), phone: keep.phone || from.phone, email: keep.email || from.email, address: keep.address || from.address });
 }
 export const locationStock = (tx: Tx, variantId: string) => [...tx.state.tables.locations.values()].map((l) => ({ location: l, balance: tx.get('balances', balanceId(variantId, l.id)) }));

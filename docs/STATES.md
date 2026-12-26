@@ -13,7 +13,8 @@ How each record moves from step to step. The server enforces these rules. The pe
 | Purchase order | `DRAFT` → `ORDERED` → `PARTIAL` → `RECEIVED` | `CANCELLED` before anything arrives. `CLOSED` when the rest will not come. |
 | Transfer | `IN_TRANSIT` → `PARTIAL` → `RECEIVED` | |
 | Stock count | `OPEN` → `POSTED` | `CANCELLED`. Items that moved during the count must be counted again. |
-| Khata entry | Posted | Undone by a second, linked entry. An entry that belongs to a receipt is undone with a return. |
+| Khata entry | Posted | Deleted by a second, linked entry; for goods that is a return. Edited by deleting it and writing the right version in its place. Goods from an exchange are only changed with a return. |
+| Khata of one customer | In use, full | A new one can be started once the last has an entry. It can be joined with the one before. Deleting a whole khata deletes each of its entries. |
 | Serial number | `IN_STOCK` → `SOLD` | `DAMAGED`, `QUARANTINE`, `IN_TRANSIT`, `REMOVED`. A returned unit goes back to one of these. |
 | Product | Draft → on sale → archived | An archived product can be put back on sale. Its codes stay reserved. |
 | Sign-in | Open → locked → open | Ended by signing out, by time, by a new password, or when the account is switched off |

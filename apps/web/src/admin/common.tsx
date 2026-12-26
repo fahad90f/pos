@@ -3,7 +3,7 @@ import { ChevronDown, Search } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, qs } from '../lib/api.ts';
-import { shiftDay, today } from '../lib/format.ts';
+import { money, qty, shiftDay, today } from '../lib/format.ts';
 import { useDebounced, useGet } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
 import { Button, Dialog, Notice, cx, toast } from '../ui/kit.tsx';
@@ -109,7 +109,7 @@ export const download = (path: string) => void api.download(path).catch((e: Erro
 export const ExportMenu = ({ path, params }: { path: string; params: Record<string, string | null | undefined> }) => <Menu label="Export"><MenuItem onClick={() => download(`${path}${qs({ ...params, format: 'xlsx' })}`)}>Excel (.xlsx)</MenuItem><MenuItem onClick={() => download(`${path}${qs({ ...params, format: 'csv' })}`)}>CSV</MenuItem></Menu>;
 
 /* ---------- Finding one item to put on a document ---------- */
-export function ItemSearch({ onPick, locationId, label = 'Add an item', autoFocus }: { onPick: (v: AdminVariantRow) => void; locationId?: string; label?: string; autoFocus?: boolean }) {
+export function ItemSearch({ onPick, locationId, label = 'Add an item', autoFocus, stock }: { onPick: (v: AdminVariantRow) => void; locationId?: string; label?: string; autoFocus?: boolean; /** Shows the price and what is in stock next to each match. */ stock?: boolean }) {
   const [q, setQ] = useState(''); const term = useDebounced(q.trim(), 160); const [rows, setRows] = useState<AdminVariantRow[]>([]); const [at, setAt] = useState(0); const [note, setNote] = useState(''); const id = useId(); const input = useRef<HTMLInputElement>(null);
   const find = useCallback((text: string, signal?: AbortSignal) => api.post<PageOf<AdminVariantRow>>('/variants/query', { filter: { q: text, status: 'active' }, pageSize: 8, ...(locationId ? { locationId } : {}) }, { signal }), [locationId]);
   useEffect(() => { if (!term) { setRows([]); setNote(''); return; } const c = new AbortController(); find(term, c.signal).then((r) => { setRows(r.items); setAt(0); setNote(r.total ? '' : `Nothing matches ${term}`); }, () => undefined); return () => c.abort(); }, [term, find]);
@@ -120,7 +120,7 @@ export function ItemSearch({ onPick, locationId, label = 'Add an item', autoFocu
       <label htmlFor={id} className="mb-1 block font-medium">{label}</label>
       <input ref={input} id={id} autoFocus={autoFocus} className="input" autoComplete="off" role="combobox" aria-expanded={rows.length > 0} aria-controls={`${id}l`} aria-activedescendant={rows.length ? `${id}-${at}` : undefined} placeholder="Scan, or type a SKU, name or option" value={q} onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt((x) => Math.max(0, Math.min(rows.length - 1, x + (e.key === 'ArrowDown' ? 1 : -1)))); } else if (e.key === 'Enter') { e.preventDefault(); void enter(); } else if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); } }} />
-      {rows.length > 0 && <ul id={`${id}l`} role="listbox" className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-line bg-paper py-1 shadow-xl">{rows.map((v, i) => <li key={v.id} id={`${id}-${i}`} role="option" aria-selected={i === at} className={cx('flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1', i === at && 'bg-accent-wash')} onPointerEnter={() => setAt(i)} onPointerDown={(e) => { e.preventDefault(); pick(v); }}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{v.productName}</span><span className="block truncate text-soft">{v.optionText} <span className="code">{v.sku}</span></span></span></li>)}</ul>}
+      {rows.length > 0 && <ul id={`${id}l`} role="listbox" className="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg border border-line bg-paper py-1 shadow-xl">{rows.map((v, i) => <li key={v.id} id={`${id}-${i}`} role="option" aria-selected={i === at} className={cx('flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1', i === at && 'bg-accent-wash')} onPointerEnter={() => setAt(i)} onPointerDown={(e) => { e.preventDefault(); pick(v); }}><span className="min-w-0 flex-1"><span className="block truncate font-medium">{v.productName}</span><span className="block truncate text-soft">{v.optionText} <span className="code">{v.sku}</span></span></span>{stock && <span className="flex-none text-right tab-nums"><span className="block">{money(v.priceMinor)}</span><span className={cx('block', v.stock > 0 ? 'text-soft' : 'text-bad')}>{v.stock > 0 ? `${qty(v.stock, v.scale)} in stock` : 'None in stock'}</span></span>}</li>)}</ul>}
       {note && <p className="mt-1 text-soft" role="status">{note}</p>}
     </div>
   );

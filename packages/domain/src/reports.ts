@@ -1,5 +1,6 @@
 import { invalid, type Column, type Rec, type ReceivableRec, type Report, type Row, type SaleLineRec, type SaleRec } from '@pos/contracts';
-import { creditLimitOf, creditRules, customerNow, khataCustomers, khataState, khataTotals } from './credit.ts';
+import { creditLimitOf, creditRules, customerNow, khataCustomers, khataOf, khataParts, khataState, khataTotals, takenOn } from './credit.ts';
+import { OFFICE } from './selling.ts';
 import { stockLevel, type State } from './state.ts';
 import { incoming } from './operations.ts';
 import { expiringLots, scaleOf, unitOf } from './stock.ts';
@@ -38,7 +39,7 @@ export function salesBy(s: State, f: ReportFilter): Row[] {
       case 'hour': { const h = hourFmt.format(new Date(x.at)); return [h, `${h}:00`]; }
       case 'cashier': return [x.actorId, x.actorName];
       case 'customer': { const c = customerNow(s, x.customerId); return [c?.id ?? '', c?.name ?? 'Walk-in']; }
-      case 'register': return [x.registerId, s.get('registers', x.registerId)?.name ?? x.registerId];
+      case 'register': return [x.registerId, s.get('registers', x.registerId)?.name ?? (x.registerId === OFFICE ? 'Back office' : x.registerId)];
       case 'location': return [x.locationId, s.get('locations', x.locationId)?.name ?? x.locationId];
       default: return null;
     }
@@ -68,7 +69,7 @@ export const REPORTS: { name: string; title: string; group: string; ranged: bool
   { name: 'sales', title: 'Sales', group: 'Sales', ranged: true }, { name: 'receipts', title: 'Receipts', group: 'Sales', ranged: true }, { name: 'returns', title: 'Returns and exchanges', group: 'Sales', ranged: true },
   { name: 'discounts', title: 'Discounts and price changes', group: 'Sales', ranged: true }, { name: 'tax', title: 'Tax', group: 'Sales', ranged: true }, { name: 'zero-sales', title: 'Slow and unsold items', group: 'Sales', ranged: true },
   { name: 'stock-value', title: 'Stock valuation', group: 'Stock', ranged: false }, { name: 'movements', title: 'Stock movements', group: 'Stock', ranged: true }, { name: 'reorder', title: 'Reorder suggestions', group: 'Stock', ranged: false }, { name: 'expiry', title: 'Expiring lots', group: 'Stock', ranged: false }, { name: 'purchases', title: 'Goods received', group: 'Stock', ranged: true },
-  { name: 'khata', title: 'Khata: who owes what', group: 'Khata', ranged: false }, { name: 'khata-entries', title: 'Khata entries', group: 'Khata', ranged: true },
+  { name: 'khata', title: 'Khata: who owes what', group: 'Khata', ranged: false }, { name: 'khata-entries', title: 'Khata entries', group: 'Khata', ranged: true }, { name: 'khata-products', title: 'Khata: products taken', group: 'Khata', ranged: true },
   { name: 'shifts', title: 'Shifts and cash differences', group: 'Cash', ranged: true }, { name: 'expenses', title: 'Expenses', group: 'Cash', ranged: true }, { name: 'profit', title: 'Profit after recorded expenses', group: 'Cash', ranged: true }, { name: 'reconciliation', title: 'Ledger reconciliation', group: 'Checks', ranged: true }, { name: 'imports', title: 'Import history', group: 'Checks', ranged: true },
 ];
 
@@ -126,6 +127,10 @@ export function runReport(s: State, name: string, f: ReportFilter): Report & { f
       const rows: Row[] = []; for (const e of s.all('receivables')) { if (e.businessDate < f.from || e.businessDate > f.to || (f.userId && e.actorId !== f.userId)) continue; const c = customerNow(s, e.customerId); rows.push({ id: c?.id ?? '', at: e.at, number: e.number, customer: c?.name ?? '', type: khataWord(e), up: Math.max(0, e.amountMinor), down: Math.max(0, -e.amountMinor), how: e.receivedIn === 'DRAWER' ? 'Cash drawer' : e.receivedIn === 'OTHER' ? 'Not through the drawer' : '', reason: e.reason, who: e.actorName }); }
       return make([{ key: 'at', label: 'Time', type: 'time' }, { key: 'number', label: 'Document', type: 'text' }, { key: 'customer', label: 'Customer', type: 'text', link: 'customer' }, { key: 'type', label: 'Type', type: 'text' }, { key: 'up', label: 'Added to khata', type: 'money' }, { key: 'down', label: 'Taken off', type: 'money' }, { key: 'how', label: 'Received in', type: 'text' }, { key: 'reason', label: 'Note', type: 'text' }, { key: 'who', label: 'By', type: 'text' }], rows.reverse(), 'A payment lowers what a customer owes. It is not a sale and never counts as revenue.');
     }
+    case 'khata-products': {
+      const rows: Row[] = []; for (const c of khataCustomers(s)) for (const k of khataParts(c, khataOf(s, c.id))) for (const x of takenOn(s, k.entries)) { if (x.entry.businessDate < f.from || x.entry.businessDate > f.to) continue; rows.push({ id: c.id, at: x.entry.at, customer: c.name, khata: k.no, number: x.entry.number, sku: x.line?.sku ?? '', name: x.line ? x.line.productName : (x.entry.productName ?? ''), option: x.line?.optionText ?? '', qty: x.line ? x.qty / 10 ** x.line.scale : null, total: x.totalMinor }); }
+      return make([{ key: 'at', label: 'Time', type: 'time' }, { key: 'customer', label: 'Customer', type: 'text', link: 'customer' }, { key: 'khata', label: 'Khata no.', type: 'text' }, { key: 'number', label: 'Document', type: 'text' }, { key: 'sku', label: 'SKU', type: 'text' }, { key: 'name', label: 'Product', type: 'text' }, { key: 'option', label: 'Options', type: 'text' }, { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'total', label: 'Amount', type: 'money' }], rows.sort((x, y) => (String(x.at) < String(y.at) ? 1 : -1)), 'Goods given on khata, less what came back. The amount is the price of the goods, even when part of it was paid at once.');
+    }
     case 'expiry': return make([{ key: 'expiry', label: 'Expiry', type: 'date' }, { key: 'sku', label: 'SKU', type: 'text', link: 'item' }, { key: 'name', label: 'Item', type: 'text' }, { key: 'lot', label: 'Lot', type: 'text' }, { key: 'location', label: 'Location', type: 'text' }, { key: 'qty', label: 'Units', type: 'qty' }], expiringLots(s, stamp(new Date(), s.settings!.timeZone).businessDate, s.settings!.catalog.expiryAlertDays).map((l) => ({ id: l.variantId, expiry: l.expiry, sku: skuOf(l.variantId), name: nameOf(l.variantId), lot: l.lotCode, location: s.get('locations', l.locationId)?.name ?? '', qty: units(l.variantId, l.qty) })), `Expired or expiring within ${s.settings!.catalog.expiryAlertDays} days.`, false);
     case 'purchases': { const rows: Row[] = []; for (const g of s.all('goodsReceipts')) if (g.businessDate >= f.from && g.businessDate <= f.to && (!f.locationId || g.locationId === f.locationId)) rows.push({ id: g.poId, at: g.at, number: g.number, po: g.poNumber, supplier: s.get('suppliers', g.supplierId)?.name ?? '', doc: g.supplierDoc, accepted: g.lines.reduce((a, l) => a + units(l.variantId, l.accepted), 0), rejected: g.lines.reduce((a, l) => a + units(l.variantId, l.rejected), 0), freight: g.freightMinor, value: g.lines.reduce((a, l) => a + l.landedMinor, 0) });
       return make([{ key: 'at', label: 'Time', type: 'time' }, { key: 'number', label: 'Receipt', type: 'text' }, { key: 'po', label: 'Order', type: 'text' }, { key: 'supplier', label: 'Supplier', type: 'text' }, { key: 'doc', label: 'Supplier document', type: 'text' }, { key: 'accepted', label: 'Accepted', type: 'qty' }, { key: 'rejected', label: 'Rejected', type: 'qty' }, { key: 'freight', label: 'Freight', type: 'money' }, { key: 'value', label: 'Landed value', type: 'money' }], rows.reverse()); }
@@ -152,7 +157,7 @@ export function runReport(s: State, name: string, f: ReportFilter): Report & { f
     default: throw invalid('name', 'Unknown report.');
   }
 }
-export const khataWord = (e: Pick<ReceivableRec, 'type' | 'reversalOf'>) => `${{ OPENING: 'Old balance', SALE: 'Sale', RETURN: 'Return', PAYMENT: 'Payment', ADJUST: 'Correction' }[e.type]}${e.reversalOf ? ', reversed' : ''}`;
+export const khataWord = (e: Pick<ReceivableRec, 'type' | 'reversalOf'>) => `${{ OPENING: 'Old balance', SALE: 'Sale', RETURN: 'Return', PAYMENT: 'Payment', ADJUST: 'Correction' }[e.type]}${e.reversalOf ? ', deleted' : ''}`;
 const MOVES: Record<Rec<'movements'>['type'], string> = { OPENING: 'Opening stock', SALE: 'Sale', RETURN: 'Customer return', ADJUST: 'Adjustment', WRITE_OFF: 'Write-off', COUNT: 'Count', RECEIPT: 'Delivery', SUPPLIER_RETURN: 'Sent to supplier', TRANSFER_OUT: 'Sent to location', TRANSFER_IN: 'Received from location', RECLASSIFY: 'State changed', IMPORT_UNDO: 'Import undone', KIT: 'Sold in a bundle' };
 const STATE = { sellable: 'Sellable', damaged: 'Damaged', quarantine: 'Held' };
 export const label = (s: State, variantId: string) => { const v = s.get('variants', variantId)!; const p = s.get('products', v.productId)!; const o = p.attributeIds.map((a) => s.get('attributes', a)?.values.find((x) => x.id === v.options[a])?.label).filter(Boolean).join(' / '); return o ? ` (${o})` : ''; };

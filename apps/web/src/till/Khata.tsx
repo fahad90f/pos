@@ -3,11 +3,12 @@ import { ArrowLeft, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { qs } from '../lib/api.ts';
-import { dateTime, day } from '../lib/format.ts';
+import { dateTime, day, plural } from '../lib/format.ts';
 import { useDebounced, useGet } from '../lib/query.ts';
-import { Balance, KhataBook, PaymentDialog } from '../ui/khata.tsx';
-import { Badge, Button, Loaded, Segments } from '../ui/kit.tsx';
+import { Balance, KhataBook, PaymentDialog, useKhata } from '../ui/khata.tsx';
+import { Badge, Button, Loaded, Segments, ask, toast } from '../ui/kit.tsx';
 import { Pager, Table } from '../ui/table.tsx';
+import { useTill } from './state.tsx';
 
 const TOPICS = ['receivables', 'customers', 'settings'];
 type Show = 'owing' | 'overdue' | 'all';
@@ -27,12 +28,18 @@ export function KhataList() {
         { key: 'n', label: 'Customer', cell: (k) => <><div className="font-semibold">{k.name}</div><div className="text-soft tab-nums">{k.phone}</div></> }, { key: 'd', label: 'Pay by', cell: (k) => (k.oldestDue ? <>{day(k.oldestDue)} {k.overdueMinor > 0 && <Badge tone="bad">Late</Badge>}</> : '') },
         { key: 'l', label: 'Last payment', cell: (k) => (k.lastPaidAt ? dateTime(k.lastPaidAt) : '') }, { key: 'b', label: 'Owes', num: true, cell: (k) => <strong><Balance minor={k.balanceMinor} /></strong> }, { key: 'p', label: '', cell: (k) => <Button small className="min-h-11" aria-label={`Receive payment from ${k.name}`} onClick={() => setPay(k)}>Receive</Button> },
       ]} />{r.total > 0 && <Pager {...r} onPage={setPage} noun="customers" />}</>}</Loaded></section>
-      <p className="text-soft">To sell on khata, choose Khata on the payment screen.</p>
+      <p className="text-soft">To give goods on khata, open the customer and choose Add products, or choose Khata on the payment screen.</p>
       {pay && <PaymentDialog customer={pay} onClose={() => setPay(null)} />}
     </div></main>
   );
 }
 export function KhataPage() {
-  const { id } = useParams(); const q = useGet<KhataView>(`/khata/${id}`, TOPICS);
-  return <main className="min-h-0 flex-1 overflow-y-auto p-4"><div className="mx-auto max-w-5xl space-y-4"><Link to="/cashier/khata" className="linkish inline-flex min-h-11 items-center gap-1.5"><ArrowLeft size={17} aria-hidden />All khata</Link><Loaded q={q}>{(v) => <><h1>{v.customer.name} <span className="text-base font-normal text-soft tab-nums">{v.customer.phone}</span></h1><KhataBook v={v} receipts="/cashier/receipts" /></>}</Loaded></div></main>;
+  const { id } = useParams(); const { q, show } = useKhata(id!); const t = useTill(); const nav = useNavigate();
+  /** Goods are picked on the Sell screen, which knows prices, colors, boxes and stock. The payment screen then opens on Khata. */
+  const goods = async ({ customer }: KhataView) => {
+    const { lines, exchange, customer: other } = t.cart; if (exchange) { toast('Finish or cancel the exchange in the cart first.', 'warn'); return; }
+    if (lines.length && other?.id !== customer.id && !(await ask(`Use the open cart for ${customer.name}?`, `It already has ${plural(lines.length, 'line')}${other ? ` for ${other.name}` : ''}. They stay in the cart.`, 'Use it'))) return;
+    t.finish(null); t.set({ customer, khataFor: customer.id }); await nav('/cashier');
+  };
+  return <main className="min-h-0 flex-1 overflow-y-auto p-4"><div className="mx-auto max-w-5xl space-y-4"><Link to="/cashier/khata" className="linkish inline-flex min-h-11 items-center gap-1.5"><ArrowLeft size={17} aria-hidden />All khata</Link><Loaded q={q}>{(v) => <><h1>{v.customer.name} <span className="text-base font-normal text-soft tab-nums">{v.customer.phone}</span></h1><KhataBook v={v} receipts="/cashier/receipts" onShow={show} onGoods={() => void goods(v)} /></>}</Loaded></div></main>;
 }

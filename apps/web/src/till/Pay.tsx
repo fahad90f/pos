@@ -6,7 +6,7 @@ import { cash, money, percent } from '../lib/format.ts';
 import { useAction } from '../lib/query.ts';
 import { useCan, useMe, useSession } from '../lib/session.tsx';
 import { Field, MoneyInput } from '../ui/fields.tsx';
-import { owesText } from '../ui/khata.tsx';
+import { NewKhataDialog, owesText } from '../ui/khata.tsx';
 import { Button, Dialog, ErrorNote, Notice, Segments, Spinner, toast } from '../ui/kit.tsx';
 import { CustomerDialog } from './dialogs.tsx';
 import { useCustomerNow, useScanGuard, useTill, type Finished, type ServerQuote } from './state.tsx';
@@ -22,7 +22,7 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
   const t = useTill(); const me = useMe(); const { online } = useSession(); const approve = useApproval(); const act = useAction();
   const [received, setReceived] = useState<number | null>(null); const [bad, setBad] = useState(''); const [approvals, setApprovals] = useState<{ fp: string; ids: string[]; actions: string[] }>({ fp: '', ids: [], actions: [] });
   const [returnOk, setReturnOk] = useState<string | null>(null); const [changed, setChanged] = useState<string[]>([]); const [lost, setLost] = useState<Pending | null>(null); const key = useRef(newKey());
-  const can = useCan(); const [way, setWay] = useState<'cash' | 'khata'>('cash'); const [now, setNow] = useState<number | null>(null); const [limitOk, setLimitOk] = useState<{ subject: string; id: string } | null>(null); const [choosing, setChoosing] = useState(false);
+  const can = useCan(); const [way, setWay] = useState<'cash' | 'khata'>(t.cart.khataFor && t.cart.khataFor === t.cart.customer?.id ? 'khata' : 'cash'); const [fresher, setFresher] = useState(false); const [now, setNow] = useState<number | null>(null); const [limitOk, setLimitOk] = useState<{ subject: string; id: string } | null>(null); const [choosing, setChoosing] = useState(false);
   const q = t.quote.data; const x = t.cart.exchange; const guard = useScanGuard(useCallback(() => toast('Scan ignored while the payment screen is open.', 'warn'), []));
   // Always settle on a total worked out just now.
   const { refetch } = t.quote; useEffect(() => { void refetch(); }, [refetch]);
@@ -61,10 +61,10 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
         {offered && <Segments label="How it is paid" value={way} onChange={(v) => { setWay(v); setBad(''); setReceived(null); setNow(null); }} options={[['cash', 'Cash'], ['khata', 'Khata (credit)']]} />}
         {offKhata > 0 && <div className="rounded-lg bg-page p-3" data-testid="off-khata">{fresh!.name} {owesText(owed)}. <strong className="tab-nums">{cash(offKhata)}</strong> comes off the khata{giveBack ? <>, and <strong className="tab-nums">{cash(giveBack)}</strong> goes back in cash.</> : '. No cash goes back.'}</div>}
         {khata && (!fresh ? <Notice tone="info" title="Whose khata?" actions={<Button small data-autofocus onClick={() => setChoosing(true)}>Choose customer</Button>}>Khata needs a name, so you know who owes this.</Notice> : <>
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-page p-3"><span><strong>{fresh.name}</strong> <span className="text-soft">{owesText(owed)}</span></span><Button small onClick={() => setChoosing(true)}>Change</Button></div>
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-page p-3"><span><strong>{fresh.name}</strong> <span className="text-soft">{owesText(owed)}</span>{fresh.khataNo > 1 && <span className="block text-soft">Goes on khata {fresh.khataNo}</span>}</span><span className="flex flex-none gap-2"><Button small onClick={() => setFresher(true)}>New khata</Button><Button small onClick={() => setChoosing(true)}>Change</Button></span></div>
           <Field label="Paid now in cash (optional)" hint="Leave this empty when nothing is paid now." error={tooMuch ? 'This pays everything. Choose Cash instead.' : bad || undefined}>{(p) => <MoneyInput {...p} data-autofocus value={now} onChange={(v, b) => { setNow(v); setBad(b ?? ''); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />}</Field>
           {!tooMuch && <dl className="space-y-1 border-t border-line pt-3"><div className="flex justify-between"><dt>Goes on khata</dt><dd data-testid="on-khata" className="font-semibold tab-nums">{cash(onKhata)}</dd></div><div className="flex items-baseline justify-between"><dt className="text-lg font-medium">{after < 0 ? 'Still in advance' : 'Will owe'}</dt><dd data-testid="khata-after" className="text-2xl font-semibold tab-nums">{cash(Math.abs(after))}</dd></div></dl>}
-          {over && (can('credit.manage') ? <Notice tone="warn">This goes above the limit of {cash(fresh.limitMinor)}. You can still allow it.</Notice> : askLimit ? <Notice tone="warn" title="Needs an admin" actions={<Button small onClick={async () => { const id = await approve({ action: 'CREDIT_LIMIT', subject, what: `${fresh.name} would owe ${cash(after)}. The limit is ${cash(fresh.limitMinor)}.`, amountMinor: onKhata }); if (id) setLimitOk({ subject, id }); }}>Get approval</Button>}>{fresh.name} would owe {cash(after)}. The limit is {cash(fresh.limitMinor)}.</Notice> : <Notice tone="ok">Approved above the limit.</Notice>)}
+          {over && (can('credit.manage') ? <Notice tone="warn">This goes above the limit of {cash(fresh.limitMinor)}. You can still allow it, or start a new khata with a higher limit.</Notice> : askLimit ? <Notice tone="warn" title="Needs an admin" actions={<Button small onClick={async () => { const id = await approve({ action: 'CREDIT_LIMIT', subject, what: `${fresh.name} would owe ${cash(after)}. The limit is ${cash(fresh.limitMinor)}.`, amountMinor: onKhata }); if (id) setLimitOk({ subject, id }); }}>Get approval</Button>}>{fresh.name} would owe {cash(after)}. The limit is {cash(fresh.limitMinor)}.</Notice> : <Notice tone="ok">Approved above the limit.</Notice>)}
         </>)}
         {!x && !khata && <>
           <Field label="Cash received (optional)" hint="Fill this in to work out the change." error={short ? 'This is less than the amount due.' : bad || undefined}>{(p) => <MoneyInput {...p} data-autofocus value={received} onChange={(v, b) => { setReceived(v); setBad(b ?? ''); }} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />}</Field>
@@ -78,7 +78,7 @@ export function PayDialog({ onClose }: { onClose: () => void }) {
         <ErrorNote error={act.error} />
         <Button look="main" className="min-h-16 w-full text-xl tab-nums" busy={act.busy} disabled={!online || short || !!bad || needs.length > 0 || (!!x?.approval && !returnOk) || needReason || q.shortages.length > 0 || (khata && (!fresh || tooMuch || askLimit))} onClick={() => void complete()}>{label}</Button>
       </div>
-      {choosing && <CustomerDialog onClose={() => setChoosing(false)} />}
+      {choosing && <CustomerDialog onClose={() => setChoosing(false)} />}{fresher && fresh && <NewKhataDialog customer={fresh} onClose={() => setFresher(false)} />}
     </Dialog>
   );
 }

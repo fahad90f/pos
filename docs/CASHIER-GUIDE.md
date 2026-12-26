@@ -33,6 +33,8 @@
 2. Press **Pay**, then **Khata**. Type what they pay now, or nothing. The rest goes on their khata.
 3. Above their limit the till asks for an admin, who approves it on your screen.
 
+**From their khata page** you can also press **Add products**. The till opens with that customer already chosen, and the payment screen starts on Khata. If they have more than one khata, the goods go on the newest one.
+
 **When they come to pay**, open **Khata**, find the name and press **Receive**. Put the cash in the drawer and give them the slip. This is not a sale, so do not scan anything.
 
 ## Other things on the till

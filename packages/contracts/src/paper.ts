@@ -21,7 +21,7 @@ export function settled(v: Pick<ReceiptView, 'exchange' | 'credit' | 'cashReceiv
   }
   const c = v.credit; if (c && v.cashReceivedMinor === null && v.totals.totalMinor > c.amountMinor) out.push(['Paid in cash', v.totals.totalMinor - c.amountMinor]);
   if (v.cashReceivedMinor !== null && !(c && !v.cashReceivedMinor)) out.push(['Cash received', v.cashReceivedMinor], ['Change', v.changeMinor]);
-  if (c) out.push(['Put on khata', c.amountMinor, true], c.beforeMinor < 0 ? ['Paid in advance before', -c.beforeMinor] : ['Owed before', c.beforeMinor], balanceRow(c.beforeMinor + c.amountMinor));
+  if (c) out.push([c.khataNo ? `Put on khata ${c.khataNo}` : 'Put on khata', c.amountMinor, true], c.beforeMinor < 0 ? ['Paid in advance before', -c.beforeMinor] : ['Owed before', c.beforeMinor], balanceRow(c.beforeMinor + c.amountMinor));
   return out;
 }
 /** How a return was settled. In an exchange only the difference is settled, so no cash is named here. */

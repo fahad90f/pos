@@ -4,9 +4,9 @@
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **140 of 140 passed** in 14 files |
-| Browser, `npm run test:e2e` | **115 of 115 passed** |
-| The same with every store in a database | 101 of 101 and 114 of 114 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **152 of 152 passed** in 15 files |
+| Browser, `npm run test:e2e` | **120 of 120 passed** |
+| The same with every store in a database | 113 of 113 and 120 of 120 passed. 13 tests that damage files on a disk do not apply. |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
@@ -56,10 +56,11 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | A23 | Reused approval, cashier switched off | Pass | `security`: refused; stopped at the next request |
 | A24 | Reports against ledgers | Pass, in part | `selling`, `stock`, `backup`, `khata`: cash, khata, sales paid partly on khata, refunds, split lines and expenses agree. Card payments and store credit do not apply. |
 | Added | Khata: limits, approval, payments, returns, merging, undoing | Pass | `khata` on the server and on screen. A payment never counts as a sale. |
+| Added | Khata: goods without the till, a second khata, products taken, editing and deleting | Pass | `khata-books` on the server, `khata` on screen. Stock, the drawer and the balance follow an edited or deleted entry, also after a restart and a merge. |
 | Added | Boxes and types with their own price | Pass | `boxes`, `khata`: a box and twelve pieces come out of one stock and cost the same |
 | Added | One order with many colors | Pass | `stock`, `orders`: 3,360 pieces split by color, new colors included. Stock changes only on receiving, for exactly those items. |
 | Added | Stock of every color in one list | Pass | `quantities`: 640 colors saved together; a lower number is confirmed first |
-| Added | A store written by the version before | Pass, by hand | Opened by this version, an old order split by color and received, a sale on khata, restarted, all checks agree. The older version refuses a store with khata entries and leaves it intact. |
+| Added | A store written by the version before | Pass, by hand | Opened by this version, an old order split by color and received, a sale on khata, restarted, all checks agree. The older version refuses a store with khata entries and leaves it intact. A store with a second khata and edited goods was opened and saved by the version just before them: same balance, same stock, all checks agree. |
 | A25 | Move and return serial numbers | Pass | `stock`: quantity and value agree in both places, no serial sold twice |
 | A26 | Keyboard, touch, zoom, sizes, paper, lost connection | Pass, simulated devices | `cashier`, `items`, `phone`, `tablet`, `desktop`, `large`, `zoom`, `print`, `offline`, `timing` |
 

@@ -127,7 +127,7 @@ export const Sale = z.object({
   customerId: z.string().nullable(), customerName: z.string().nullable(), lines: z.array(SaleLine).min(1).max(500), totals: Totals,
   cashReceivedMinor: nonNeg.nullable(), changeMinor: nonNeg, couponCode: z.string().nullable(), note: text(300), exchangeId: z.string().nullable(),
   storeSnapshot: z.object({ name: z.string(), address: z.string(), phone: z.string(), email: z.string(), logoMediaId: z.string().nullable(), registrationFields: z.array(z.object({ label: z.string(), value: z.string() })), returnPolicy: z.string(), footer: z.string(), currency: z.string(), decimals: nonNeg, taxName: z.string() }),
-  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day }).optional(), ...posted,
+  approvals: z.array(ApprovalUse), overrideReason: z.string().nullable(), credit: CreditPart.extend({ dueOn: day, /** Which khata of the customer it went on. Absent means the first. */ khataNo: z.number().int().min(2).optional() }).optional(), ...posted,
 });
 export const DISPOSITIONS = ['sellable', 'damaged', 'quarantine'] as const;
 export const ReturnLine = z.object({
@@ -167,13 +167,16 @@ export const Expense = z.object({
 });
 export const Customer = z.object({
   id, name: text(120), phone: text(40), email: text(120), address: text(300), notes: text(500), priceListId: z.string().nullable(), marketingConsent: z.boolean(), active: z.boolean(), mergedInto: z.string().nullable(),
-  /** The most this customer may owe. Empty follows the store's usual limit. */ creditLimitMinor: nonNeg.nullable().optional(), ...mutable,
+  /** The most this customer may owe. Empty follows the store's usual limit. */ creditLimitMinor: nonNeg.nullable().optional(),
+  /** Every khata started after the first one, oldest first. An entry belongs to the last khata started before it. */ khatas: z.array(z.object({ no: z.number().int().min(2), startedAt: iso, byName: z.string(), note: text(200) })).max(500).optional(), ...mutable,
 });
 /** One line of a customer's khata. Above zero the customer owes more, below zero less. Never changed; a mistake gets a linked reversal. */
 export const ReceivableEntry = z.object({
   id, number: z.string(), customerId: id, type: z.enum(['OPENING', 'SALE', 'RETURN', 'PAYMENT', 'ADJUST']), amountMinor: money, beforeMinor: money,
   docType: z.enum(['SALE', 'RETURN', 'KHATA']), docId: id, saleId: z.string().nullable(), dueOn: day.nullable(),
-  receivedIn: z.enum(['DRAWER', 'OTHER']).nullable(), shiftId: z.string().nullable(), reason: text(300), reversalOf: z.string().nullable(), ...posted,
+  receivedIn: z.enum(['DRAWER', 'OTHER']).nullable(), shiftId: z.string().nullable(), reason: text(300), reversalOf: z.string().nullable(),
+  /** What an amount entered by hand was for. Goods on a receipt are on the receipt itself. */ productId: id.nullable().optional(), productName: text(200).optional(),
+  /** The entry this one was written in place of, when a mistake was edited. */ correctionOf: id.optional(), ...posted,
 });
 export const Supplier = z.object({ id, name: text(120), norm: z.string(), contact: text(120), phone: text(40), email: text(120), address: text(300), terms: text(200), leadDays: nonNeg.max(365), active: z.boolean(), ...mutable });
 export const PurchaseLine = z.object({ id, variantId: id, qty: z.number().int().positive(), accepted: nonNeg, rejected: nonNeg, unitCostMinor: nonNeg });

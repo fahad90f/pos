@@ -149,6 +149,8 @@ To go back, put the old version in place and rebuild. If the new version has alr
 
 **Khata is such a format.** After the first khata entry, do not go back to a version from before khata, on your own server or with *Instant Rollback* on Vercel. The old version cannot read the store. Nothing is lost: put the newer version back and it opens again.
 
+**The same goes for a second khata and for edited entries.** A version from before them opens the store, but drops the khata number and the link between an edited entry and the first one as soon as it saves that customer. Every balance and the stock stay right. Do not go back past them all the same.
+
 ## Monitoring
 
 - `GET /health/live` answers while the program runs. `GET /health/ready` answers 200 only when the store can take sales. It also gives the free disk space and `lowDisk`. Point any uptime monitor at `https://<your site>/health/ready`.

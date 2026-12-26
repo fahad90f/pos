@@ -15,11 +15,11 @@ export type Customer = CustomerBrief;
 export const useCustomerNow = (c: Customer | null | undefined) => { const can = useCan(); return useGet<Customer>(c && can('credit.use') ? `/customers/${c.id}/brief` : null, ['receivables', 'customers', 'settings'], { keep: false }).data ?? c; };
 export interface ReturnPick { saleLineId: string; qty: number; disposition: 'sellable' | 'damaged' | 'quarantine'; serials: string[] }
 export interface Exchange { sale: ReceiptView; lines: ReturnPick[]; reason: string; creditMinor: number; /** Whose receipt it is, when that is known. */ customer: Customer | null; /** Set when an admin must approve the return part. */ approval: { subject: string; text: string } | null }
-export interface CartState { lines: Line[]; customer: Customer | null; coupon: string; orderDiscount: Discount; reason: string; note: string; hold: { id: string; ref: string; nickname: string } | null; /** What changed since the cart was held, shown until dismissed. */ resumed: string[]; exchange: Exchange | null }
+export interface CartState { lines: Line[]; customer: Customer | null; coupon: string; orderDiscount: Discount; reason: string; note: string; hold: { id: string; ref: string; nickname: string } | null; /** What changed since the cart was held, shown until dismissed. */ resumed: string[]; exchange: Exchange | null; /** Set when the cart was started from this customer's khata, so the payment screen opens on Khata. */ khataFor: string | null }
 export type ServerQuote = Quote & { quoteId: string; expiresAt: string };
 export interface Finished { receipt: ReceiptView; exchange: { differenceMinor: number } | null }
 
-const EMPTY: CartState = { lines: [], customer: null, coupon: '', orderDiscount: null, reason: '', note: '', hold: null, resumed: [], exchange: null };
+const EMPTY: CartState = { lines: [], customer: null, coupon: '', orderDiscount: null, reason: '', note: '', hold: null, resumed: [], exchange: null, khataFor: null };
 export const toInput = (c: CartState): CartInput => ({
   lines: c.lines.map((l) => ({ lineId: l.lineId, variantId: l.item.id, qty: l.qty, note: l.note, feeMinor: l.feeMinor, discount: l.discount, overrideMinor: l.overrideMinor, serials: l.serials, box: !!l.box })),
   customerId: c.customer?.id ?? null, coupon: c.coupon || null, orderDiscount: c.orderDiscount, reason: c.reason, note: c.note,

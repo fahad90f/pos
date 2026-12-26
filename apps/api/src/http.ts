@@ -95,7 +95,7 @@ export class Router {
   }
 }
 /** Which kinds of changes an account may hear about. */
-export const mayHear = (u: UserRec, topic: string) => can(u.role, 'reports') || ['products', 'variants', 'balances', 'holds', 'shifts', 'settings', 'categories', 'promotions', 'receivables'].includes(topic);
+export const mayHear = (u: UserRec, topic: string) => can(u.role, 'reports') || ['products', 'variants', 'balances', 'holds', 'shifts', 'settings', 'categories', 'promotions', 'customers', 'receivables'].includes(topic);
 export async function lockSession(app: App, u: UserRec, s: SessionRec) { await app.mutate({ op: 'auth.lock', actor: actorOf(u), requestId: '' }, (tx) => { const cur = tx.get('sessions', s.id); if (cur && !cur.locked) { tx.put('sessions', { ...cur, locked: true }); tx.audit('auth.lock', u.id, u.username); } }); }
 
 const MAX_UPLOAD = 25 * 1024 * 1024;

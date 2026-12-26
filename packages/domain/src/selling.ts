@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { AppError, conflict, invalid, mulDiv, type ApprovalUseRec, type CartRec, type Quote, type Rec, type SaleLineRec, type SaleRec, type TotalsRec } from '@pos/contracts';
-import { allowCredit, creditBalance, customerNow, postReceivable } from './credit.ts';
+import { allowCredit, creditBalance, customerNow, khataNoOf, khataOf, khataParts, postReceivable } from './credit.ts';
 import { priceCart } from './pricing.ts';
 import { postStock, productOf, serialId, takeLots, takeSerials } from './stock.ts';
 import { newId, type Tx } from './tx.ts';
@@ -17,13 +17,15 @@ export function postDrawer(tx: Tx, shiftId: string, type: Rec<'drawer'>['type'],
   tx.put('drawer', { id: newId('drw'), shiftId, type, amountMinor, docId, docNo, reason, ...tx.posted() });
 }
 
+/** Where goods are given on khata without a till: no register, no shift, no drawer. */
+export const OFFICE = 'OFFICE';
 export interface SaleInput {
-  cart: CartRec; fingerprint: string; registerId: string; shiftId: string; cashReceivedMinor: number | null; approvals: ApprovalUseRec[]; canOverride: boolean; holdId?: string | null; exchangeId?: string | null;
+  cart: CartRec; fingerprint: string; registerId: string; /** Null for goods given on khata in the back office. No cash can be taken then. */ shiftId: string | null; /** Used only without a shift. */ locationId?: string; cashReceivedMinor: number | null; approvals: ApprovalUseRec[]; canOverride: boolean; holdId?: string | null; exchangeId?: string | null; /** The khata entry these goods are written in place of. */ corrects?: string;
   /** The part that goes on the customer's khata instead of being paid now. */ creditMinor?: number; /** May go above the customer's limit. */ canCredit?: boolean;
 }
 /** Post a completed sale: invoice, stock movements, cost snapshot, drawer entry and khata entry, all in one transaction. */
 export function postSale(tx: Tx, i: SaleInput): { sale: SaleRec; quote: Quote } {
-  const shift = requireOpenShift(tx, i.shiftId, i.registerId); const reg = tx.must('registers', i.registerId, 'Register');
+  const till = i.shiftId === null ? null : requireOpenShift(tx, i.shiftId, i.registerId); const reg = till ? tx.must('registers', i.registerId, 'Register') : { id: OFFICE, name: 'Back office' }; const shift = { id: till?.id ?? OFFICE, locationId: till?.locationId ?? tx.must('locations', i.locationId ?? 'MAIN', 'Location').id };
   const s = tx.state.settings!;
   const quote = priceCart(tx, i.cart, { now: tx.now, locationId: shift.locationId, canOverride: i.canOverride });
   if (quote.shortages.length) throw conflict('INSUFFICIENT_STOCK', quote.shortages.map((x) => `${x.sku}: ${x.available} available, ${x.requested} requested`).join('. ') + '.', { shortages: quote.shortages });
@@ -33,9 +35,11 @@ export function postSale(tx: Tx, i: SaleInput): { sale: SaleRec; quote: Quote } 
   if (manual && !i.cart.reason.trim() && !i.approvals.some((a) => a.action !== 'CREDIT_LIMIT')) throw invalid('reason', 'Give a reason for the changed price.');
   const total = quote.totals.totalMinor;
   // Cash and khata together make exactly the total. Only cash can give change.
-  const onKhata = i.creditMinor ?? 0; const due = total - onKhata; if (onKhata < 0 || due < 0) throw invalid('creditMinor', 'This is more than the total.');
+  const onKhata = i.creditMinor ?? 0; const due = total - onKhata; if (onKhata < 0 || due < 0) throw invalid('creditMinor', 'This is more than the total.'); if (!till && (due || !onKhata)) throw invalid('creditMinor', onKhata ? 'Cash needs an open shift. Put all of it on the khata.' : 'There is nothing to put on the khata.');
   if (i.cashReceivedMinor !== null && !i.exchangeId && i.cashReceivedMinor < due) throw invalid('cashReceivedMinor', onKhata ? 'The cash and the khata together are less than the total.' : 'Cash received is less than the total.');
   const credit = onKhata ? allowCredit(tx, i.cart.customerId, onKhata, i.approvals, i.canCredit ?? false) : null;
+  // Edited goods stay in the khata they were in, and are due on the same day.
+  const wrong = i.corrects ? tx.must('receivables', i.corrects, 'Khata entry') : null; const khataNo = !credit ? 1 : wrong ? khataParts(credit.customer, khataOf(tx.state, credit.customer.id)).find((k) => k.entries.some((e) => e.id === wrong.id))?.no ?? 1 : khataNoOf(credit.customer); const dueOn = wrong?.dueOn ?? credit?.dueOn;
 
   const id = newId('sale'); const number = tx.docNumber('INV');
   const customer = i.cart.customerId ? tx.get('customers', i.cart.customerId)! : null;
@@ -59,11 +63,11 @@ export function postSale(tx: Tx, i: SaleInput): { sale: SaleRec; quote: Quote } 
   const sale = tx.put('sales', {
     id, number, lookup: `R${randomBytes(9).toString('hex').toUpperCase()}`, locationId: shift.locationId, registerId: reg.id, registerName: reg.name, shiftId: shift.id, customerId: customer?.id ?? null, customerName: customer?.name ?? null,
     lines, totals: quote.totals, cashReceivedMinor: i.exchangeId ? null : i.cashReceivedMinor, changeMinor: i.exchangeId || i.cashReceivedMinor === null ? 0 : i.cashReceivedMinor - due,
-    couponCode: i.cart.coupon, note: i.cart.note, exchangeId: i.exchangeId ?? null, approvals: i.approvals, overrideReason: i.cart.reason || null, ...(credit ? { credit: { amountMinor: onKhata, beforeMinor: credit.beforeMinor, dueOn: credit.dueOn } } : {}),
+    couponCode: i.cart.coupon, note: i.cart.note, exchangeId: i.exchangeId ?? null, approvals: i.approvals, overrideReason: i.cart.reason || null, ...(credit ? { credit: { amountMinor: onKhata, beforeMinor: credit.beforeMinor, dueOn: dueOn!, ...(khataNo > 1 ? { khataNo } : {}) } } : {}),
     storeSnapshot: { ...s.store, footer: s.receipt.footer, currency: s.currency.code, decimals: s.currency.decimals, taxName: quote.taxName }, ...tx.posted(),
   });
   if (!i.exchangeId && (due || !credit)) postDrawer(tx, shift.id, 'SALE', due, id, number);
-  if (credit) postReceivable(tx, credit.customer.id, { number, type: 'SALE', amountMinor: onKhata, docType: 'SALE', docId: id, saleId: id, dueOn: credit.dueOn, shiftId: shift.id });
+  if (credit) postReceivable(tx, credit.customer.id, { number, type: 'SALE', amountMinor: onKhata, docType: 'SALE', docId: id, saleId: id, dueOn: dueOn!, shiftId: till?.id ?? null, ...(wrong ? { correctionOf: wrong.id } : {}) });
   if (i.holdId) {
     const h = tx.get('holds', i.holdId);
     if (!h || h.status !== 'CLAIMED' || h.claimedBy !== tx.actor.id) throw conflict('HOLD_TAKEN', 'This held cart was already completed or taken by someone else.');
@@ -107,10 +111,10 @@ export function priceReturn(view: { state: Tx['state'] }, sale: SaleRec, input: 
   return { lines, totals };
 }
 
-export interface ReturnInput { saleId: string; lines: ReturnLineInput[]; reason: string; registerId: string; shiftId: string; approvals: ApprovalUseRec[]; canApprove: boolean; exchangeId?: string | null; /** What the customer is due back, when a replacement already used up part of it. */ backMinor?: number }
+export interface ReturnInput { saleId: string; lines: ReturnLineInput[]; reason: string; registerId: string; /** Null only when goods are deleted from a khata: no cash moves then. */ shiftId: string | null; approvals: ApprovalUseRec[]; canApprove: boolean; /** The khata entry that is deleted. Everything comes off the khata, also what was paid at once. */ undoes?: string; exchangeId?: string | null; /** What the customer is due back, when a replacement already used up part of it. */ backMinor?: number }
 export function returnWindow(tx: Tx, sale: SaleRec) { const days = tx.state.settings!.returns.windowDays; const age = daysBetween(sale.businessDate, tx.stamp.businessDate); return { days, age, expired: age > days }; }
 export function postReturn(tx: Tx, i: ReturnInput): Rec<'returns'> {
-  const shift = requireOpenShift(tx, i.shiftId, i.registerId); const sale = tx.must('sales', i.saleId, 'Receipt');
+  const sale = tx.must('sales', i.saleId, 'Receipt'); if (i.shiftId === null && !i.undoes) throw invalid('shiftId', 'Open a shift first.'); const till = i.shiftId === null ? null : requireOpenShift(tx, i.shiftId, i.registerId); const shift = { id: till?.id ?? OFFICE, locationId: till?.locationId ?? sale.locationId };
   if (!i.reason.trim()) throw invalid('reason', 'Give a reason for the return.');
   const { expired } = returnWindow(tx, sale);
   if (!i.canApprove && (tx.state.settings!.returns.requireApproval || expired) && !i.approvals.some((a) => a.action === 'RETURN')) throw new AppError(403, 'APPROVAL_REQUIRED', expired ? 'This receipt is past the return window. An admin must approve.' : 'An admin must approve this return.', { details: { needs: [{ action: 'RETURN', text: 'Return approval' }] } });
@@ -141,16 +145,16 @@ export function postReturn(tx: Tx, i: ReturnInput): Rec<'returns'> {
     return { id: lineId, saleLineId: l.id, variantId: l.variantId, sku: l.sku, productName: l.productName, optionText: l.optionText, scale: l.scale, ...money };
   });
   // Whoever still owes gets it taken off the khata first. Cash goes back only for what is left after that.
-  const back = i.backMinor ?? priced.totals.totalMinor; const customer = customerNow(tx, sale.customerId); const beforeMinor = customer ? creditBalance(tx, customer.id) : 0; const offKhata = Math.max(0, Math.min(back, beforeMinor));
+  const back = i.backMinor ?? priced.totals.totalMinor; const customer = customerNow(tx, sale.customerId); const beforeMinor = customer ? creditBalance(tx, customer.id) : 0; const offKhata = i.undoes ? back : Math.max(0, Math.min(back, beforeMinor));
   const ret = tx.put('returns', { id, number, saleId: sale.id, saleNumber: sale.number, locationId: shift.locationId, registerId: i.registerId, shiftId: shift.id, lines, totals: priced.totals, reason: i.reason, exchangeId: i.exchangeId ?? null, approvals: i.approvals, customerId: sale.customerId, ...(offKhata ? { credit: { amountMinor: offKhata, beforeMinor } } : {}), ...tx.posted() });
-  if (offKhata) postReceivable(tx, customer!.id, { number, type: 'RETURN', amountMinor: -offKhata, docType: 'RETURN', docId: id, saleId: sale.id, shiftId: shift.id, reason: i.reason });
-  if (!i.exchangeId && (back > offKhata || !offKhata)) postDrawer(tx, shift.id, 'REFUND', offKhata - back, id, number, i.reason);
+  if (offKhata) postReceivable(tx, customer!.id, { number, type: 'RETURN', amountMinor: -offKhata, docType: 'RETURN', docId: id, saleId: sale.id, shiftId: till?.id ?? null, reason: i.reason, ...(i.undoes ? { reversalOf: i.undoes } : {}) });
+  if (till && !i.exchangeId && (back > offKhata || !offKhata)) postDrawer(tx, shift.id, 'REFUND', offKhata - back, id, number, i.reason);
   tx.audit('return.post', id, number, { sale: sale.number, totalMinor: priced.totals.totalMinor, reason: i.reason, expired, ...(offKhata ? { offKhataMinor: offKhata } : {}) });
   return ret;
 }
 
 /** A linked return and replacement sale. Only the difference is settled: through the drawer, or on or off the khata. */
-export function postExchange(tx: Tx, r: Omit<ReturnInput, 'exchangeId' | 'backMinor'>, s: Omit<SaleInput, 'exchangeId' | 'cashReceivedMinor' | 'registerId' | 'shiftId'>) {
+export function postExchange(tx: Tx, r: Omit<ReturnInput, 'exchangeId' | 'backMinor' | 'undoes' | 'shiftId'> & { shiftId: string }, s: Omit<SaleInput, 'exchangeId' | 'cashReceivedMinor' | 'registerId' | 'shiftId' | 'corrects'>) {
   const id = newId('exc');
   // Replacement stock is checked first, so a sold-out item leaves the original sale untouched.
   const { sale } = postSale(tx, { ...s, registerId: r.registerId, shiftId: r.shiftId, cashReceivedMinor: null, exchangeId: id });

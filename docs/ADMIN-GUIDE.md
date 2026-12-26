@@ -76,13 +76,27 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 | Task | Where |
 | --- | --- |
 | Sell on khata | At the till: choose the customer, then **Khata** on the payment screen. All of it, or part now and the rest later. |
+| Give goods on khata without the till | Open the customer, **Add products**. Find each product and color, in pieces or boxes. Stock goes down when you save. |
+| Start another khata for the same customer | Open the customer, **New khata**. The next goods go on khata 2, and what they owe stays one total. **Join with khata 1** takes it back. |
+| See which products someone took | **Products taken** on their page, with what is in stock now. Every entry also lists its products. |
+| See who took one product | **Khata, Who took a product?**, or **Reports, Khata: products taken** |
 | Give one customer their own limit | **Customers**, open the person, **Edit**. An empty field means the usual limit, 0 means no khata. |
-| Enter what someone owes from your old book | Open the customer, **Old balance** |
+| Enter what someone owes from your old book | Open the customer, **Old balance**. You can name the product it was for. Stock does not change. |
 | Receive money | **Khata**, or the customer's page, **Receive payment**. Cash goes into the drawer of your open shift. A bank transfer is recorded with a note and stays out of the drawer. |
-| Fix a mistake | **Undo** next to the entry, or **Correct**. Both need a reason, and the first entry stays visible. A sale on khata is undone with a return. |
+| Fix a wrong entry | **Edit** next to it: the amount of a payment or an old balance, or the products and quantities of goods. Stock and the balance follow by themselves. |
+| Remove a wrong entry | **Delete** next to it. Goods go back to stock. |
+| Remove a whole khata | **Delete this khata** below the entries. The customer stays. |
 | Give the customer their account on paper | **Print khata** on their page |
 | See who is late | **Khata, Late**, or **Reports, Khata: who owes what** |
 
+![The entries of a khata, with Edit and Delete](images/khata.png)
+
+- Only an admin can edit or delete, or start another khata. A cashier can add goods and receive payments.
+- What was edited or deleted stays under **Deleted and edited entries**, with who did it and when. It no longer counts.
+- If the wrong entry was cash in a drawer, open a shift first. The screen says how much to take out or put in.
+- Editing goods works the prices out again at today's price. If part was paid at once, that money stays on the khata as received.
+- Goods that were part of an exchange can only be changed with a return at the till.
+- A payment clears the oldest khata first, and is written on the newest one.
 - Above the limit a cashier needs an admin's approval, for that exact cart.
 - A sale on khata counts as a sale on the day of the sale. The payment later lowers what the customer owes and is **not** counted as a sale again.
 - When goods come back, the khata is lowered first. Only the rest is paid out.

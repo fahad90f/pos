@@ -1,4 +1,4 @@
-import type { KhataView, Page as PageOf, Permission, Rec, SaleRow } from '@pos/contracts';
+import type { KhataLine, Page as PageOf, Permission, Rec, SaleRow } from '@pos/contracts';
 import { z } from 'zod';
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
@@ -9,10 +9,11 @@ import { printNode } from '../lib/print.tsx';
 import { useAction, useGet } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
 import { Amount, Field, Form, Pick, Text, Tick, Ticks } from '../ui/fields.tsx';
-import { KhataBook, owesText } from '../ui/khata.tsx';
+import { KhataBook, owesText, useKhata } from '../ui/khata.tsx';
 import { Badge, Button, Dialog, ErrorNote, Loaded, Notice, ask, toast } from '../ui/kit.tsx';
 import { Pager, Table } from '../ui/table.tsx';
 import { Page, SearchBox, Stat, useFilters, useLookups } from './common.tsx';
+import { GoodsDialog } from './khata-goods.tsx';
 
 /* ---------- Customers ---------- */
 type Customer = Rec<'customers'> & { totalMinor: number; visits: number; last: string | null; balanceMinor: number };
@@ -41,7 +42,7 @@ export function Customers() {
   );
 }
 export function CustomerPage() {
-  const { id } = useParams(); const nav = useNavigate(); const me = useMe(); const q = useGet<Customer & { sales: SaleRow[] }>(`/customers/${id}`, ['customers', 'sales', 'returns', 'receivables'], { keep: false }); const khata = useGet<KhataView>(`/khata/${id}`, ['receivables', 'customers', 'settings'], { keep: false }); const book = khata.data && (me.config.credit.enabled || khata.data.lines.length > 0) ? khata.data : null; const [edit, setEdit] = useState(false); const [merge, setMerge] = useState(false); const act = useAction();
+  const { id } = useParams(); const nav = useNavigate(); const me = useMe(); const q = useGet<Customer & { sales: SaleRow[] }>(`/customers/${id}`, ['customers', 'sales', 'returns', 'receivables'], { keep: false }); const { q: khata, show } = useKhata(id!); const [goods, setGoods] = useState<true | KhataLine | null>(null); const book = khata.data && (me.config.credit.enabled || khata.data.khatas.some((k) => k.entries)) ? khata.data : null; const [edit, setEdit] = useState(false); const [merge, setMerge] = useState(false); const act = useAction();
   const erase = async () => { if (!(await ask('Remove this person’s details?', 'Name, phone, email, address and notes are erased for good. Their receipts stay in the records without a name.', 'Remove details', true))) return; await act.run(async () => { await api.post(`/customers/${id}/anonymize`); toast('Personal details removed.'); await nav('/admin/customers'); }); };
   const statement = (c: Customer & { sales: SaleRow[] }) => void printNode(<div className="paper paper-A4"><h1>{me.config.store.name}</h1><p>Purchases of {c.name}, printed {day(new Date().toISOString())}</p><table className="mt-4 w-full"><thead><tr><th className="text-left">Receipt</th><th className="text-left">Date</th><th className="text-right">Total</th><th className="text-right">Returned</th></tr></thead><tbody>{c.sales.map((s) => <tr key={s.id}><td>{s.number}</td><td>{dateTime(s.at)}</td><td className="text-right">{money(s.totalMinor)}</td><td className="text-right">{s.returnedMinor ? money(s.returnedMinor) : ''}</td></tr>)}</tbody></table><p className="mt-4 text-right font-semibold">Total less returns {cash(c.totalMinor)}</p></div>);
   return (
@@ -49,7 +50,7 @@ export function CustomerPage() {
       <Page title={c.name} sub={[c.phone, c.email, c.address].filter(Boolean).join(', ')} back={['/admin/customers', 'All customers']} actions={<><Button icon={<Printer size={18} aria-hidden />} onClick={() => statement(c)}>Print purchases</Button><Button onClick={() => setMerge(true)}>Merge a duplicate</Button><Button look="main" onClick={() => setEdit(true)}>Edit</Button></>} narrow>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><Stat label="Spent, less returns" value={cash(c.totalMinor)} /><Stat label="Visits" value={count(c.visits)} /><Stat label="Price list" value={me.config.priceLists.find((l) => l.id === c.priceListId)?.name ?? 'Standard'} /></div>
         {c.notes && <Notice>{c.notes}</Notice>}
-        {book && <section aria-label="Khata" className="space-y-3"><h2>Khata</h2><KhataBook v={book} receipts="/admin/sales" /></section>}
+        {book && <section aria-label="Khata" className="space-y-3"><h2>Khata</h2><KhataBook v={book} receipts="/admin/sales" onShow={show} onGoods={() => setGoods(true)} onEditGoods={setGoods} /></section>}{goods && book && <GoodsDialog customer={book.customer} edit={goods === true ? undefined : goods} onClose={() => setGoods(null)} />}
         <section className="panel overflow-hidden"><h2 className="px-4 py-3">Receipts</h2><Table caption="Receipts" rows={c.sales} id={(s) => s.id} onOpen={(s) => void nav(`/admin/sales/${s.id}`)} empty="No purchases yet" cols={[{ key: 'n', label: 'Receipt', cell: (s) => <span className="code">{s.number}</span> }, { key: 'a', label: 'Time', cell: (s) => dateTime(s.at) }, { key: 'x', label: 'Returned', num: true, cell: (s) => (s.returnedMinor ? money(s.returnedMinor) : '') }, { key: 't', label: 'Total', num: true, cell: (s) => money(s.totalMinor) }]} /></section>
         <ErrorNote error={act.error} />
         <section className="panel flex flex-wrap items-center justify-between gap-3 p-4"><div><h2>Remove personal details</h2><p className="text-soft">For a customer who asks to be forgotten. Receipts and totals do not change.</p></div><Button look="bad" busy={act.busy} onClick={() => void erase()}>Remove details</Button></section>

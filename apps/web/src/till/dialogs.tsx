@@ -125,7 +125,7 @@ export function HoldsDialog({ onClose }: { onClose: () => void }) {
   const resume = (h: HoldRow) => act.run(async () => {
     const c = await api.post<Claimed>(`/holds/${h.id}/claim`); const items = new Map(c.items.map((i) => [i.id, i])); const notes: string[] = [];
     const lines: Line[] = c.cart.lines.flatMap((l) => { const item = items.get(l.variantId); if (!item) { notes.push('An item is no longer in the catalog and was left out.'); return []; } if (!item.active) notes.push(`${item.sku} is no longer for sale. Remove it to continue.`); return [{ lineId: l.lineId, item, qty: l.qty, note: l.note, feeMinor: l.feeMinor, discount: l.discount, overrideMinor: l.overrideMinor, serials: l.serials, ...(l.box && item.boxQty && l.qty % item.boxQty === 0 ? { box: true } : {}) }]; });
-    const next: CartState = { lines, customer: c.customer, coupon: c.cart.coupon ?? '', orderDiscount: c.cart.orderDiscount, reason: c.cart.reason, note: c.cart.note, hold: { id: c.id, ref: c.ref, nickname: c.nickname }, resumed: [], exchange: null };
+    const next: CartState = { lines, customer: c.customer, coupon: c.cart.coupon ?? '', orderDiscount: c.cart.orderDiscount, reason: c.cart.reason, note: c.cart.note, hold: { id: c.id, ref: c.ref, nickname: c.nickname }, resumed: [], exchange: null, khataFor: null };
     if (lines.length) try {
       const q = await api.post<ServerQuote>('/quotes', { cart: toInput(next), holdId: c.id });
       for (const s of q.shortages) notes.push(`${s.sku}: ${s.available} available now, ${s.requested} in this cart.`);
