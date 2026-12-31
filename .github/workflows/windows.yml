@@ -1,0 +1,36 @@
+# Builds the Windows program on a real Windows machine, installs it there and drives it. Nothing is published.
+name: Windows program
+on:
+  workflow_dispatch:
+  push:
+    paths: ['desktop/**', 'scripts/build-windows.mjs', 'tests/windows/**', '.github/workflows/windows.yml', 'packages/storage-json/**', 'apps/api/src/shell.ts']
+permissions:
+  contents: read
+concurrency: { group: windows, cancel-in-progress: true }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Two copies of a shop on a Windows disk
+        shell: bash
+        run: node tests/windows/say.mjs "Tests" npx vitest run --config tests/vitest.config.ts tests/acceptance/windows
+      - name: Build the installer
+        run: npm run build:windows -- --no-build
+      - name: Install it
+        shell: pwsh
+        run: |
+          $exe = Get-Item dist/windows/Retail-POS-Setup-*.exe
+          Start-Process $exe.FullName -ArgumentList '/S' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\retail-pos\Retail POS.exe"
+          if (!(Test-Path $app)) { throw "Not installed: $app" }
+          "POS_PROGRAM=$app" >> $env:GITHUB_ENV
+      - name: Drive the installed program
+        shell: bash
+        run: node tests/windows/say.mjs "Program" npx tsx tests/windows/run.ts
