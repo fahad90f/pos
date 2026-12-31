@@ -1,0 +1,10 @@
+{
+  "name": "retail-pos-windows",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Builds the Windows program. Kept outside the workspaces, so that a server or the website never downloads it.",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}

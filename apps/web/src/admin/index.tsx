@@ -1,4 +1,4 @@
-import { ArchiveRestore, BadgePercent, BarChart3, BookUser, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, FileUp, LayoutDashboard, Lock, LogOut, Menu as MenuIcon, Package, ReceiptText, ScrollText, Settings as Cog, ShoppingCart, Truck, Undo2, UserCog, Users, UsersRound, Wallet, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { ArchiveRestore, BadgePercent, BarChart3, BookUser, Boxes, ChevronsLeft, ChevronsRight, ClipboardList, FileUp, LayoutDashboard, Lock, LogOut, Menu as MenuIcon, Monitor, Package, ReceiptText, ScrollText, Settings as Cog, ShoppingCart, Truck, Undo2, UserCog, Users, UsersRound, Wallet, WifiOff, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { AccountDialog } from '../auth/account.tsx';
@@ -18,6 +18,7 @@ import { Labels } from './labels.tsx';
 import { Lists } from './lists.tsx';
 import { Expenses, Offers, Registers } from './money.tsx';
 import { CustomerPage, Customers, StaffPage } from './people.tsx';
+import { PcsPage } from './pcs.tsx';
 import { ProductPage } from './product.tsx';
 import { Products } from './products.tsx';
 import { OrderPage, Purchasing } from './purchasing.tsx';
@@ -34,7 +35,7 @@ const NAV: [string, [string, string, LucideIcon, Can | null][]][] = [
   ['Inventory', [['stock', 'Stock', Boxes, 'stock.adjust'], ['purchasing', 'Purchasing', Truck, 'purchasing']]],
   ['Selling', [['sales', 'Sales', ReceiptText, 'reports'], ['returns', 'Returns', Undo2, 'reports'], ['customers', 'Customers', UsersRound, 'customer.manage'], ['khata', 'Khata', BookUser, 'credit.manage']]],
   ['Money', [['registers', 'Registers', ClipboardList, 'shift.any'], ['expenses', 'Expenses', Wallet, 'expenses'], ['reports', 'Reports', BarChart3, 'reports']]],
-  ['Administration', [['staff', 'Staff', Users, 'staff'], ['audit', 'Audit', ScrollText, 'audit'], ['backups', 'Backups', ArchiveRestore, 'backup'], ['settings', 'Settings', Cog, 'settings']]],
+  ['Administration', [['staff', 'Staff', Users, 'staff'], ['audit', 'Audit', ScrollText, 'audit'], ['backups', 'Backups', ArchiveRestore, 'backup'], ['pcs', 'Windows PCs', Monitor, 'settings'], ['settings', 'Settings', Cog, 'settings']]],
 ];
 
 export default function Admin() {
@@ -64,7 +65,7 @@ export default function Admin() {
             <Route path="stock" element={<StockPage />} /><Route path="stock/counts/:id" element={<CountPage />} /><Route path="purchasing" element={<Purchasing />} /><Route path="purchasing/:id" element={<OrderPage />} />
             <Route path="sales" element={<Sales />} /><Route path="sales/:id" element={<ReceiptPage base="/admin/sales" canReturn={false} />} /><Route path="returns" element={<ReportView name="returns" title="Returns" sub="Returns and exchanges are taken at the till, from the original receipt." />} /><Route path="customers" element={<Customers />} /><Route path="customers/:id" element={<CustomerPage />} /><Route path="khata" element={<KhataPage />} />
             <Route path="registers" element={<Registers />} /><Route path="expenses" element={<Expenses />} /><Route path="reports" element={<ReportIndex />} /><Route path="reports/:name" element={<ReportPage />} />
-            <Route path="staff" element={<StaffPage />} /><Route path="audit" element={<AuditPage />} /><Route path="backups" element={<BackupsPage />} /><Route path="settings" element={<SettingsPage />} />
+            <Route path="staff" element={<StaffPage />} /><Route path="audit" element={<AuditPage />} /><Route path="backups" element={<BackupsPage />} /><Route path="pcs" element={<PcsPage />} /><Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes></Guard>
         </div>

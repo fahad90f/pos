@@ -1,0 +1,44 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { Wire } from '../support/pair.ts';
+import { Client, PASSWORD, ROOT, Server } from '../support/server.ts';
+import { OUT, must, same, until } from '../e2e/lib.ts';
+
+/*
+ * Tries the built Windows program itself, not only its server: the window, the first run, selling with the website gone,
+ * closing and opening again, starting over. Run it on Windows after `node scripts/build-windows.mjs --folder`, or on Linux after
+ * `node scripts/build-windows.mjs --here` (with xvfb-run when there is no screen).
+ */
+const require = createRequire(import.meta.url); const { chromium } = require('playwright') as { chromium: any };
+const exe = process.env.POS_PROGRAM ?? path.join(ROOT, process.platform === 'win32' ? 'dist/windows/win-unpacked/Retail POS.exe' : 'dist/here/linux-unpacked/retail-pos');
+const SAFE = process.platform === 'linux' ? ['--no-sandbox'] : []; const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pos-program-')); const file = 'product_code,product_name,sku,price,cost,opening_qty\nBOX,Box,BOX,100,40,10\nCUP,Cup,CUP,50,20,300';
+const site = new Server(); await site.start(); const owner = await site.setup(); await owner.import('b.csv', file); await owner.openShift(); const wire = await new Wire(site).start(); let bad = 0;
+let prog: any; let p: any; let proc: ChildProcess | null = null; let ended: Promise<unknown> = Promise.resolve(); const settings = () => JSON.parse(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')); const log = () => fs.readFileSync(path.join(home, 'program.log'), 'utf8');
+const PORT = 47990; const out = fs.openSync(path.join(OUT, 'program.txt'), 'w'); const env = { ...process.env, POS_DESKTOP_HOME: home, POS_TEST_MODE: '1', POS_SYNC_SECONDS: '1' };
+// The program is started like a person starts it, and looked at through the debugging port of its window.
+const launch = async () => {
+  proc = spawn(exe, [...SAFE, `--remote-debugging-port=${PORT}`], { env, stdio: ['ignore', out, out] }); ended = new Promise((ok) => proc!.once('exit', ok));
+  for (const end = Date.now() + 45_000; ; ) { try { prog = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { timeout: 4000 }); p = prog.contexts()[0]?.pages().find((x: any) => x.url().startsWith('http')); if (p) break; await prog.close(); } catch { /* not open yet */ } if (Date.now() > end) throw new Error('The window did not open.'); await new Promise((ok) => setTimeout(ok, 300)); } p.setDefaultTimeout(15_000);
+};
+/** Closes the window, which ends the program. */
+const close = async () => { await p.close({ runBeforeUnload: false }).catch(() => 0); const code = await Promise.race([ended, new Promise((ok) => setTimeout(() => ok('still running after 25 s'), 25_000))]); await prog.close().catch(() => 0); return code; };
+const check = async (name: string, work: () => Promise<string | void>) => { const t = performance.now(); try { const n = await work(); console.log(`✓ ${name} (${n ? `${n}, ` : ''}${Math.round(performance.now() - t)} ms)`); } catch (e) { bad++; console.log(`✗ ${name}: ${(e as Error).message.split('\n').slice(0, 5).join(' ')}`); await p?.screenshot({ path: path.join(OUT, `FAIL-program-${bad}.png`) }).catch(() => 0); } };
+const btn = (n: string | RegExp) => p.getByRole('button', { name: n, exact: typeof n === 'string' }).first(); const shot = (n: string) => p.screenshot({ path: path.join(OUT, `program-${n}.png`) }).catch(() => 0);
+const signIn = async () => { await p.getByLabel('Username').fill('owner'); await p.getByLabel('Password').fill(PASSWORD); await btn('Sign in').click(); };
+const sell = async (code: string) => { await p.getByTestId('scan').focus(); await p.keyboard.type(code); await p.keyboard.press('Enter'); await p.waitForFunction(() => /[1-9]/.test(document.querySelector('[data-testid=cart-total]')?.textContent ?? '')); await p.keyboard.press('F9'); await btn(/Complete sale/).click(); await p.getByTestId('finished').waitFor(); };
+const inside = () => new Client(`http://127.0.0.1:${settings().port}`);
+
+await check('starts and asks how to begin', async () => { const t = performance.now(); await launch(); await p.getByText('Connect to my online shop').waitFor({ timeout: 40_000 }); await shot('welcome'); return `ready after ${Math.round(performance.now() - t)} ms`; });
+await check('copies the shop from the website', async () => { const { code } = await owner.ok(owner.post('/devices/pairing')); await p.getByText('Connect to my online shop').click(); await p.getByLabel('Address of your website').fill(wire.url); await p.getByLabel('Code from the website').fill(code); await shot('connect'); await btn('Connect').click(); await p.getByText('Open the till').waitFor(); await shot('ready'); must(!!settings().key || !!settings().plain, 'the key was not kept'); });
+await check('sells, and the sale reaches the website', async () => { await p.getByText('Open the till').click(); await signIn(); await p.getByLabel('How many 1,000.00').fill('5'); await btn('Open shift').click(); await p.locator('dialog[open]').last().getByRole('button', { name: 'Open shift' }).click(); await sell('BOX'); await until(async () => (await owner.ok(owner.get('/sales'))).total, 1, 'sales on the website', 8000); await p.getByTestId('link').waitFor(); await shot('sold'); });
+await check('keeps selling with the website gone, and says so', async () => { wire.down = true; await btn('Next sale').click(); await sell('CUP'); await p.getByText('No internet, 1 waiting').waitFor(); await shot('offline'); same((await owner.ok(owner.get('/sales'))).total, 1, 'sales on the website'); });
+await check('has a receipt on the paper when the print window opens', async () => { await p.evaluate(() => { window.print = () => { (window as any).paper = document.getElementById('print-root')!.innerHTML; }; }); await btn('Print receipt').click(); await p.waitForFunction(() => !!(window as any).paper); const text = await p.evaluate(() => (window as any).paper as string); must(text.includes('MAIN-W1-') && text.includes('Cup'), 'the receipt is not on the paper'); });
+await check('closes properly and opens again where it was', async () => { const t = performance.now(); same(await close(), 0, 'how the program ended'); const shut = Math.round(performance.now() - t); must(/Stopped cleanly/.test(log()), 'the server was not stopped properly'); await launch(); await p.getByText('Open the till').click({ timeout: 40_000 }); await p.getByText('No internet, 2 waiting').waitFor(); return `closed in ${shut} ms`; });
+await check('sends the rest once the website is back', async () => { wire.down = false; await p.getByTestId('link').click(); await btn('Check the website now').click(); await p.getByText('Everything on this PC is on the website too').waitFor(); same((await owner.ok(owner.get('/sales'))).total, 2, 'sales on the website'); await btn('Close').click(); });
+await check('a second start brings the first window forward', async () => { const before = log().length; const second = spawn(exe, SAFE, { env, stdio: ['ignore', out, out] }); const code = await new Promise((ok) => { second.on('exit', ok); setTimeout(() => ok('still running'), 15_000); }); same(code, 0, 'how the second start ended'); must(!log().slice(before).includes('Listening'), 'a second server was started'); });
+await check('starts over with an empty shop and keeps the old one', async () => { const c = inside(); await c.login('owner'); await c.ok(c.post('/link/leave', { anyway: true })); await p.getByText('Connect to my online shop').waitFor({ timeout: 40_000 }); must(fs.readdirSync(home).some((f) => f.startsWith('shop-before-')), 'the old shop was not kept'); same([settings().key, settings().plain], [undefined, undefined], 'the key'); same((await owner.ok(owner.get('/devices'))).devices[0].active, false, 'the PC on the website'); });
+await check('sets up a shop that lives only on this PC', async () => { await p.getByText('Use only on this PC').click(); for (const [k, v] of [['Store name', 'Corner Shop'], ['Your name', 'Asif'], ['Username', 'asif'], ['Password', PASSWORD], ['Password again', PASSWORD]] as const) await p.getByLabel(k, { exact: true }).fill(v); await p.getByLabel('Sales tax').selectOption('NONE'); await btn('Create store').click(); await p.getByRole('link', { name: 'Windows PCs' }).click(); await p.getByText('This shop lives only on this PC').waitFor(); await shot('alone'); });
+await check('ends when its window is closed', async () => { same(await close(), 0, 'how the program ended'); }); if (proc && (proc as ChildProcess).exitCode === null) (proc as ChildProcess).kill('SIGKILL'); await wire.stop(); await site.destroy(); fs.rmSync(home, { recursive: true, force: true }); console.log(bad ? `${bad} failed` : 'All passed'); process.exit(bad ? 1 : 0);

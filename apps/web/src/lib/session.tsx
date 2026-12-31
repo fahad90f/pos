@@ -26,7 +26,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => { onSessionSignal((s) => { if (s === 'signed-out') setMe(null); else setRaw((m) => (m ? { ...m, locked: true } : m)); }); void reload(); }, [reload, setMe]);
 
   /* Live updates: the server only says which kinds of records changed; screens then ask again. */
-  const uid = me?.user.id; const ask = me?.store === 'database'; const resting = ask && me.locked; const known = useRef(0);
+  const uid = me?.user.id; const ask = me?.store === 'database'; const inside = me?.desktop; const resting = ask && me.locked; const known = useRef(0);
   if (ask && !known.current) known.current = me.sequence;
   const wasOffline = useRef(false);
   useEffect(() => {
@@ -40,9 +40,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       es.onerror = () => { setOnline(false); wasOffline.current = true; es?.close(); if (!stopped) timer = window.setTimeout(open, 2000); };
     };
     open();
-    const gone = () => { setOnline(false); wasOffline.current = true; }; window.addEventListener('offline', gone);
-    return () => { stopped = true; clearTimeout(timer); es?.close(); window.removeEventListener('offline', gone); };
-  }, [uid, ask, reload, setMe]);
+    // The Windows program has its server on the same PC, so it does not need the network that has just gone.
+    const gone = () => { setOnline(false); wasOffline.current = true; }; const back = () => void api.post('/link/now').catch(() => undefined); if (inside) window.addEventListener('online', back); else window.addEventListener('offline', gone);
+    return () => { stopped = true; clearTimeout(timer); es?.close(); window.removeEventListener('offline', gone); window.removeEventListener('online', back); };
+  }, [uid, ask, inside, reload, setMe]);
 
   /* A store in a database has no such connection. The page asks every few seconds while someone can see it, and learns of its own changes from each answer. */
   useEffect(() => {

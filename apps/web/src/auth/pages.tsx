@@ -4,10 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { ApiError, api } from '../lib/api.ts';
-import { useAction, useGet } from '../lib/query.ts';
+import { client, useAction, useGet } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
 import { Amount, Field, Form, Pick, Text } from '../ui/fields.tsx';
-import { Button, ErrorNote, Notice, Segments, Spinner } from '../ui/kit.tsx';
+import { Button, ErrorNote, Notice, Segments, Spinner, toast } from '../ui/kit.tsx';
 
 const Bars = () => <span aria-hidden className="flex h-9 items-stretch gap-[3px]">{[2, 5, 2, 3, 6, 2, 4, 2, 5].map((w, i) => <span key={i} className="bg-ink" style={{ width: w }} />)}</span>;
 function Sheet({ title, sub, children, wide }: { title: string; sub?: ReactNode; children: ReactNode; wide?: boolean }) {
@@ -50,20 +50,38 @@ export function Login({ admin }: { admin?: boolean }) {
     </Sheet>
   );
 }
-const SetupSchema = z.object({ code: z.string().trim().min(6, 'Enter the installation code.'), storeName: z.string().trim().min(1, 'Enter the store name.'), address: z.string(), phone: z.string(), name: z.string().trim().min(1, 'Enter your name.'), username: z.string().trim().min(3, 'Use at least 3 characters.'), password: z.string().min(10, 'Use at least 10 characters.'), again: z.string(), timeZone: z.string().min(1), currency: z.string().length(3, 'Use a 3-letter code such as PKR.'), taxMode: z.enum(['', 'NONE', 'EXCLUSIVE', 'INCLUSIVE', 'LATER']), taxName: z.string(), taxRate: z.number().nullable() }).superRefine((v, c) => {
+const setupSchema = (desktop: boolean) => z.object({ code: desktop ? z.string() : z.string().trim().min(6, 'Enter the installation code.'), storeName: z.string().trim().min(1, 'Enter the store name.'), address: z.string(), phone: z.string(), name: z.string().trim().min(1, 'Enter your name.'), username: z.string().trim().min(3, 'Use at least 3 characters.'), password: z.string().min(10, 'Use at least 10 characters.'), again: z.string(), timeZone: z.string().min(1), currency: z.string().length(3, 'Use a 3-letter code such as PKR.'), taxMode: z.enum(['', 'NONE', 'EXCLUSIVE', 'INCLUSIVE', 'LATER']), taxName: z.string(), taxRate: z.number().nullable() }).superRefine((v, c) => {
   if (v.password !== v.again) c.addIssue({ code: 'custom', path: ['again'], message: 'The passwords do not match.' }); if (!v.taxMode) c.addIssue({ code: 'custom', path: ['taxMode'], message: 'Choose one. You can change it later.' });
   if (['EXCLUSIVE', 'INCLUSIVE'].includes(v.taxMode)) { if (!v.taxName.trim()) c.addIssue({ code: 'custom', path: ['taxName'], message: 'Name the tax as it should print.' }); if (!v.taxRate) c.addIssue({ code: 'custom', path: ['taxRate'], message: 'Enter the rate.' }); }
 });
-export function Setup() {
-  const s = useGet<{ needsSetup: boolean; temporary: boolean; store: 'files' | 'database' }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone');
-  if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (!s.data) return <Spinner />; if (!s.data.needsSetup) return <Navigate to="/admin/login" replace />;
+const ConnectSchema = z.object({ site: z.string().trim().min(3, 'Enter the address of your website.'), code: z.string().trim().min(6, 'Enter the code from the website.'), name: z.string().trim().min(1, 'Give this PC a name.').max(60) });
+/** The first screen of the Windows program: take the shop from a website, or begin one that lives on this PC. */
+function Connect({ back }: { back: () => void }) {
+  const nav = useNavigate(); const { reload } = useSession(); const [busy, setBusy] = useState(false);
   return (
-    <Sheet wide title="Set up your store" sub={`Create the first admin account. ${s.data.store === 'database' ? 'The installation code is in the log of the server: on Vercel, open the project and choose Logs. If POS_SETUP_CODE is set, use that instead.' : 'The installation code was printed when the server started.'}`}>
+    <Sheet title="Connect to my online shop" sub="This PC gets a copy of everything in your shop. It then works without internet too.">
+      <Notice className="mb-5">Get the code on your website: open the back office, choose <strong>Windows PCs</strong>, then <strong>Connect a PC</strong>.</Notice>
+      <Form schema={ConnectSchema} defaults={{ site: '', code: '', name: 'Counter PC' }} submit="Connect" onCancel={back} onSubmit={async (v) => { setBusy(true); try { const r = await api.post<{ storeName: string }>('/link/connect', v); toast(`${r.storeName} is now on this PC. Sign in as you do on the website.`); await reload(); await client.invalidateQueries(); await nav('/', { replace: true }); } finally { setBusy(false); } }}>
+        <Text name="site" label="Address of your website" placeholder="shop.example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} hint="What you see at the top of the browser when your shop is open." />
+        <Text name="code" label="Code from the website" placeholder="XXXX-XXXX" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+        <Text name="name" label="Name of this PC" hint="Shown on the website and on receipts as the register." />
+      </Form>
+      {busy && <Spinner label="Copying your shop to this PC" />}
+    </Sheet>
+  );
+}
+export function Setup() {
+  const s = useGet<{ needsSetup: boolean; temporary: boolean; desktop: boolean; store: 'files' | 'database' }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone'); const [way, setWay] = useState<'' | 'website' | 'alone'>('');
+  if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (!s.data) return <Spinner />; if (!s.data.needsSetup) return <Navigate to={s.data.desktop ? '/' : '/admin/login'} replace />; const { desktop } = s.data;
+  if (desktop && !way) return <Sheet title="Welcome" sub="How do you want to use this PC?"><div className="grid gap-3"><button type="button" className="btn btn-main h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('website')}><span className="text-lg">Connect to my online shop</span><span className="font-normal">My shop is on a website already. This PC works together with it.</span></button><button type="button" className="btn h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('alone')}><span className="text-lg">Use only on this PC</span><span className="font-normal text-soft">Start a new, empty shop that never needs the internet.</span></button></div></Sheet>;
+  if (way === 'website') return <Connect back={() => setWay('')} />;
+  return (
+    <Sheet wide title="Set up your store" sub={desktop ? 'Create the first admin account. Everything stays on this PC.' : `Create the first admin account. ${s.data.store === 'database' ? 'The installation code is in the log of the server: on Vercel, open the project and choose Logs. If POS_SETUP_CODE is set, use that instead.' : 'The installation code was printed when the server started.'}`}>
       {s.data.temporary && <TrialNotice className="mb-5" />}
-      <Form schema={SetupSchema} defaults={{ code: '', storeName: '', address: '', phone: '', name: '', username: '', password: '', again: '', timeZone: 'Asia/Karachi', currency: 'PKR', taxMode: '', taxName: '', taxRate: null }} submit="Create store"
+      <Form schema={setupSchema(desktop)} {...(desktop ? { onCancel: () => setWay('') } : {})} defaults={{ code: '', storeName: '', address: '', phone: '', name: '', username: '', password: '', again: '', timeZone: 'Asia/Karachi', currency: 'PKR', taxMode: '', taxName: '', taxRate: null }} submit="Create store"
         onSubmit={async (v) => { const { again: _a, taxMode, taxName, taxRate, ...rest } = v; setMe(await api.post<Me>('/setup', { ...rest, tax: taxMode === 'NONE' || taxMode === 'LATER' ? { mode: taxMode } : { mode: taxMode, name: taxName, rateBps: taxRate } })); await nav('/admin', { replace: true }); }}>
         {(f) => { const mode = f.watch('taxMode'); return <>
-          <Text name="code" label="Installation code" autoComplete="off" placeholder="XXXX-XXXX-XXXX" />
+          {!desktop && <Text name="code" label="Installation code" autoComplete="off" placeholder="XXXX-XXXX-XXXX" />}
           <div className="grid gap-4 sm:grid-cols-2"><Text name="storeName" label="Store name" /><Text name="phone" label="Store phone (optional)" /><Text name="address" label="Address (optional)" className="sm:col-span-2" /><Text name="name" label="Your name" /><Text name="username" label="Username" autoComplete="username" autoCapitalize="none" /><Text name="password" label="Password" type="password" autoComplete="new-password" hint="At least 10 characters." /><Text name="again" label="Password again" type="password" autoComplete="new-password" /><Pick name="timeZone" label="Time zone" options={zones.map((z0) => [z0, z0])} /><Text name="currency" label="Currency" maxLength={3} hint="Cannot change once products exist." /></div>
           <Pick name="taxMode" label="Sales tax" hint="Nothing is assumed. Ask your accountant if you are not sure. Selling stays off until you choose." options={[['', 'Choose…'], ['NONE', 'This store does not charge tax'], ['EXCLUSIVE', 'Tax is added on top of prices'], ['INCLUSIVE', 'Prices already include tax'], ['LATER', 'Decide later']]} />
           {(mode === 'EXCLUSIVE' || mode === 'INCLUSIVE') && <div className="grid gap-4 sm:grid-cols-2"><Text name="taxName" label="Tax name on receipts" /><Amount name="taxRate" kind="percent" label="Rate, %" /></div>}
