@@ -2,7 +2,7 @@
 
 You can run the shop on Vercel when its records are kept in a [Turso](https://turso.tech) database. Vercel itself deletes the files of a program when it stops, so without a database the server refuses to open a store there.
 
-A small computer in the shop is still the better choice if your internet connection is not reliable: on Vercel, no internet means no sales. See [SETUP.md](SETUP.md).
+A small computer in the shop is still the better choice if your internet connection is not reliable: on Vercel, no internet means no sales in the browser. A PC with the [Windows program](WINDOWS.md) goes on selling and sends its sales later. See [SETUP.md](SETUP.md).
 
 ## Set it up
 

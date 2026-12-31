@@ -819,3 +819,40 @@ The result stored for each request key, so a repeated request returns the first 
 | `op` | string |  |
 | `at` | string | When it was posted (UTC) |
 | `result` | any |  |
+
+### devices
+
+Windows PCs that keep their own copy of this shop. Only a digest of each PC’s key is stored. `taken` says how much of what the PC recorded has arrived.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Permanent ID |
+| `name` | string |  |
+| `code` | string |  |
+| `keyHash` | string |  |
+| `registerId` | string | Refers to the register |
+| `active` | boolean | Off hides it without deleting history |
+| `taken` | { seq, part, sum } |  |
+| `sentAt` | string or empty |  |
+| `seenAt` | string |  |
+| `app` | string |  |
+| `version` | integer | Rises with every change; edits must name the version they saw |
+| `createdAt` | string | When it was created (UTC) |
+| `updatedAt` | string | Last change (UTC) |
+
+### link
+
+Only on such a PC: the shop it belongs to and how far the two copies agree.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `link` | Permanent ID |
+| `site` | string |  |
+| `deviceId` | string | Refers to the device |
+| `code` | string |  |
+| `name` | string |  |
+| `registerId` | string | Refers to the register |
+| `seq` | integer |  |
+| `sum` | string |  |
+| `taken` | { seq, part, sum } |  |
+| `at` | string | When it was posted (UTC) |

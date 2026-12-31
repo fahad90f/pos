@@ -74,7 +74,8 @@ Open **Shift** and choose *Paid in*, *Paid out* or *Drop to safe*, with the amou
 
 | You see | Do this |
 | --- | --- |
-| "Waiting for connection" | Keep the cart open. It stays as it is and Pay comes back by itself. Do not start again on another till. |
+| "Waiting for connection" in the browser | Keep the cart open. It stays as it is and Pay comes back by itself. Do not start again on another till. |
+| "No internet" in the Windows program | Keep selling as usual. Everything is saved on the PC and is sent when the internet is back. |
 | "Checking the last sale" | Keep the goods and the cash and wait. The till either shows the receipt or says the sale was not saved, and then it is safe to send it again. It is never recorded twice. |
 | The printer fails | The sale is saved. Fix the printer and press Print again. |
 | "The total changed" | Check the new total with the customer, then complete the sale |

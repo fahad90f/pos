@@ -1,12 +1,13 @@
 # Test report
 
-26 December 2026, version 1.0.0.
+31 December 2026, version 1.0.0.
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **164 of 164 passed** in 16 files |
-| Browser, `npm run test:e2e` | **130 of 130 passed** |
-| The same with every store in a database | 125 of 125 and 130 of 130 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **187 of 187 passed** in 18 files |
+| Browser, `npm run test:e2e` | **138 of 138 passed** |
+| The same with every store in a database | 148 of 148 and 138 of 138 passed. 13 tests that damage files on a disk do not apply. |
+| Windows program | The installer and the PC's server were tried with Wine, the window only on Linux. **Never on a real Windows PC.** See [below](#windows-program) |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
 | Types, lint, known vulnerabilities | Clean, clean, none |
@@ -20,7 +21,7 @@
 | | |
 | --- | --- |
 | **Real** | The built server as its own process, real HTTP requests, files on a real disk, forced kills (`SIGKILL`), a disk that was really full, a real browser (Chromium), Docker with HTTPS |
-| **Simulated** | Turso, in the automatic tests: a stand-in that answers the same requests with SQLite and can lose or delay them. The scanner: characters typed as fast as a scanner sends them. The printer: pages measured as PDF, nothing printed on paper. Tablet and phone: browser windows of that size with touch. |
+| **Simulated** | Turso, in the automatic tests: a stand-in that answers the same requests with SQLite and can lose or delay them. The scanner: characters typed as fast as a scanner sends them. The printer: pages measured as PDF, nothing printed on paper. Tablet and phone: browser windows of that size with touch. Windows: Wine on Linux. |
 | **Not run** | See [Not tested](#not-tested) |
 
 Every test group uses its own empty store. Balances, receipts and the drawer are read back from the server, and most groups read them again after a restart.
@@ -175,6 +176,18 @@ Add the way from your shop to the server and back to each figure. From Asia to U
 
 What the automatic tests cover for the database (`database`, 26 tests): answers that are lost, late or refused while a sale is saved, two servers changing the same thing, altered or missing rows, a database that was emptied or taken back to an earlier moment, backup and restore, and sign-in limits shared between servers.
 
+## Windows program
+
+| What | How it was tried | Result |
+| --- | --- | --- |
+| Both copies stay the same | `windows`, 18 tests: selling without internet, lost requests and answers, forced kills, the last piece sold twice, khata on both sides, price changes on both sides, pictures, passwords, disconnecting. Three runs of 150 random actions on both sides over a bad connection end with two equal copies that add up. | Pass |
+| The harder cases | `windows-hard`, 5 tests: a shop of 14,000 items copied while it keeps selling, one import of 6,000 items sent in parts with lost answers and a kill in between, two PCs and the website, an old copy put back on the PC or on the website | Pass |
+| The same 18 tests with the server of the PC as a Windows program | Node 24 for Windows under Wine, with the packages of the installer | Pass |
+| The installer | Under Wine: install, install again over it, remove. The records stay. Wine's stand-in for PowerShell had to be taken out, because it answers yes to every question. | Pass |
+| The whole program: window, connecting, selling, closing, starting again | `npm run test:windows`, 11 checks, with the program built for Linux | Pass |
+| The window under Wine | It opens and its server starts, but Wine cannot carry the network connections of the browser inside, so its pages stay empty | Not tested |
+| The screens | `windows` in the browser checks, 8 checks | Pass |
+
 ## Docker trial
 
 Built and run with the files in this repository, except that the test image also trusted the certificate of the test network. These worked:
@@ -193,6 +206,7 @@ Built and run with the files in this repository, except that the test image also
 
 | Item | Who can test it |
 | --- | --- |
+| The Windows program on a real Windows PC, and printing from it | Owner, following the [guide](WINDOWS.md) |
 | Receipt and label printers, paper cut, cash drawer, real scanner | Owner, with the devices |
 | Whether receipts and tax settings meet your local rules | Accountant |
 | Start time and monthly cost on Vercel | Owner, from the Vercel dashboard |
@@ -206,7 +220,9 @@ Built and run with the files in this repository, except that the test image also
 ## Known limits
 
 - With files, one server at a time and no automatic failover.
-- No sales while the server cannot be reached.
+- In the browser, no sales while the server cannot be reached. The Windows program goes on.
+- The Windows program is not signed, so Windows warns when it is installed, and it does not update itself.
+- Two sides without a connection can sell the same last piece. The stock then shows less than zero, with a note.
 - No connection to EasyPaisa, JazzCash, a bank or a card machine, and no reporting to a tax authority.
 - PDF receipts show "?" for letters other than Western, Urdu and Arabic. Printing from the browser shows all of them.
 - The app never deletes old files in the second backup folder.

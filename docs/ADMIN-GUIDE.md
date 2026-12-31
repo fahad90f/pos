@@ -119,6 +119,15 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 
 The exact meaning of each figure is in the [data dictionary](DATA-DICTIONARY.md#how-the-figures-are-defined).
 
+## Windows PCs
+
+Install the program on a PC to sell without internet; [WINDOWS.md](WINDOWS.md) explains how. In **Windows PCs**:
+
+- **Connect a PC** makes the code that the program asks for.
+- The list shows when each PC was last connected and when it last sent something.
+- **Please check** lists what both sides did at the same time and needs a decision, such as a last piece that was sold twice.
+- **Disconnect** a PC at once when it is lost or sold.
+
 ## Every week
 
 1. Look at the dashboard for a backup warning, low stock and open shifts from earlier days.

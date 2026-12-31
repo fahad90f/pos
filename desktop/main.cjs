@@ -12,7 +12,8 @@ const NAME = 'Retail POS';
 // Records stay on this PC. The usual folder of a program can travel with a Windows account to other PCs, where a second copy would do harm.
 const HOME = process.env.POS_DESKTOP_HOME ? path.resolve(process.env.POS_DESKTOP_HOME) : path.join(process.env.LOCALAPPDATA || app.getPath('appData'), NAME);
 fs.mkdirSync(HOME, { recursive: true }); app.setPath('userData', HOME); app.setName(NAME); app.setAppUserModelId('app.retailpos.windows');
-app.commandLine.appendSwitch('disable-component-update'); // The program fetches nothing from anyone but the shop's own website.
+// The program asks nobody but the shop's own website. Without this the browser inside fetches a spelling dictionary on its first start.
+app.commandLine.appendSwitch('disable-component-update'); const PREFS = path.join(HOME, 'Preferences'); if (!fs.existsSync(PREFS)) fs.writeFileSync(PREFS, JSON.stringify({ browser: { enable_spellchecking: false }, spellcheck: { dictionaries: [] } }));
 const SHOP = path.join(HOME, 'shop'); const SETTINGS = path.join(HOME, 'settings.json'); const LOG = path.join(HOME, 'program.log');
 const PORTS = [47820, 47821, 47822, 47823, 47824];
 

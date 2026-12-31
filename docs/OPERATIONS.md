@@ -117,7 +117,8 @@ A damaged checkpoint alone is no problem. The app falls back to an older one or 
 | Writer halted | The disk did not confirm a write. Restart the app: it finds out from the disk whether the last change was saved. If it happens again, replace the disk. |
 | Forgotten admin password | Another admin can set a new one under **Staff**. With no other admin, create a rescue admin (below), then remove it again. |
 | Lost phone for two-step sign-in | Use a recovery code, or let another admin reset the password and tick "Also turn off two-step sign-in" |
-| Internet is down | A server in the shop is not affected. With a rented server, write sales down and enter them later. |
+| Internet is down | A server in the shop and a PC with the [Windows program](WINDOWS.md) are not affected. In a browser, with a rented server or Vercel, write sales down and enter them later. |
+| A Windows PC says "Not linked" | Press the sign to read why. Most often an admin disconnected it, or an old copy of the shop was put back on one side. Connect it again with a new code; see [WINDOWS.md](WINDOWS.md). |
 
 Rescue admin. The password is asked for twice and not shown:
 
@@ -151,6 +152,10 @@ To go back, put the old version in place and rebuild. If the new version has alr
 
 **The same goes for a second khata and for edited entries.** A version from before them opens the store, but drops the khata number and the link between an edited entry and the first one as soon as it saves that customer. The khata balance on the slip of a cash sale is lost in the same way, and so is the note that a sale was paid online: it would look like cash that is missing from the drawer. Every balance and the stock stay right. Do not go back past them all the same.
 
+**After the first Windows PC was connected**, a version from before that cannot read the store any more. Nothing is lost: put the newer version back and it opens again.
+
+**Restoring an old backup of the website** takes it back behind what the PCs know. They notice, stop exchanging and say so. Connect each of them again. What a PC had recorded since the backup is only on that PC, in the folder it puts aside.
+
 ## Monitoring
 
 - `GET /health/live` answers while the program runs. `GET /health/ready` answers 200 only when the store can take sales. It also gives the free disk space and `lowDisk`. Point any uptime monitor at `https://<your site>/health/ready`.
@@ -172,6 +177,7 @@ All details are in the [test report](TEST-REPORT.md).
 
 - Open only ports 80 and 443. The app itself is reachable only through the proxy.
 - The app runs as an ordinary user in a read-only container. The data folder can be read only by that user.
+- A connected Windows PC holds a full copy of the shop, including the staff accounts. Connect only your own PCs and disconnect them when they leave the shop. Its key to the website is locked with the Windows account.
 - Records in the data folder are not encrypted; backups are. If the machine could be stolen, use disk encryption.
 - Someone with administrator rights on the server can change the files. The checksums reveal damage, not a determined administrator. Keep copies of the backups out of their reach.
 

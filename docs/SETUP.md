@@ -7,7 +7,8 @@ From an empty Linux machine to the first sale. Allow half an hour, plus the time
 Use one Linux machine with a local disk. 2 GB of memory is enough for about 100,000 items; half that is fine for a few thousand.
 
 - **A small computer in the shop** keeps the till working when the internet is down. This is the better choice for one shop.
-- **A rented server** can be reached from anywhere, but the till stops when the internet does.
+- **A rented server** can be reached from anywhere, but a till in the browser stops when the internet does. A PC with the [Windows program](WINDOWS.md) goes on selling.
+- **One Windows PC alone** needs no server at all: install the program and choose *Use only on this PC*.
 
 Do not put the data on a network share or in a synced folder such as Dropbox. Services such as Vercel delete a program's files when it stops. There the records need a database, and the setup is different: see [VERCEL.md](VERCEL.md).
 

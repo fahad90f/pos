@@ -1,6 +1,6 @@
 # Retail POS
 
-A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, customer credit (khata), stock, purchasing, shifts and reports. It runs in the browser from your own machine, with the records in private JSON files, or on Vercel with the records in a Turso database.
+A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, customer credit (khata), stock, purchasing, shifts and reports. It runs in the browser from your own machine, with the records in private JSON files, or on Vercel with the records in a Turso database. A [Windows program](docs/WINDOWS.md) of the same till keeps its own copy of the shop, sells without internet and exchanges with the website when it is back.
 
 **The app does not move money.** Every sale is settled in full when you press Complete: in cash, on the customer's khata, or paid online with EasyPaisa, JazzCash or a bank transfer, which the app only notes down. "Cash received" is an optional change calculator. The reasons and effects are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -51,6 +51,7 @@ Then open <http://localhost:8080>. The installation code is printed in the termi
 | `npm run typecheck`, `npm run lint` | Strict type check, linter |
 | `npm test` | Rules and acceptance tests on a real server (about 40 seconds). With `POS_TEST_STORE=database` in front, every store is kept in a database. |
 | `npm run test:e2e` | Browser checks (about 90 seconds). Needs Chromium with Playwright. |
+| `npm run build:windows` | The Windows installer. `--here` builds the program for this machine, and `npm run test:windows` tries it. |
 | `npm run bench` | Load test with 110,000 items and 50,000 past sales (about 2 minutes) |
 | `npm run seed:demo -- --dir <folder>` | Demo store. Add `--big` for 10,000 variants of one product. |
 | `npm run admin:create -- --username <name>` | First admin, or a rescue admin, from the command line |
@@ -69,6 +70,7 @@ On a machine without the development packages, use `node dist/api/cli.mjs backup
 | [Cashier guide](docs/CASHIER-GUIDE.md) | Two pages for the till |
 | [Admin guide](docs/ADMIN-GUIDE.md) | Products, imports, stock, staff, reports |
 | [Operations](docs/OPERATIONS.md) | Backup, restore, updates, outages, monitoring |
+| [Windows program](docs/WINDOWS.md) | Installing it, connecting it to the website, working without internet |
 | [Vercel](docs/VERCEL.md) | Running on Vercel with a Turso database |
 | [Launch checklist](docs/LAUNCH-CHECKLIST.md) | What to confirm before real sales |
 
@@ -91,6 +93,7 @@ apps/api              Server, routes, backups, command line
 packages/contracts    Record schemas, money, permissions, API types
 packages/domain       Business rules: pricing, stock, selling, imports, reports
 packages/storage-json Files or database: commits, checkpoints, recovery, backups
+desktop               Windows program around the same server and pages
 tests                 Rules, acceptance, browser checks, load test
 deploy                HTTPS proxy and systemd files
 ```

@@ -15,7 +15,7 @@ export function LinkDetails({ l }: { l: LinkStatus }) {
   const act = useAction(); const q = useLink();
   return (
     <div className="space-y-3" data-testid="link-details">
-      {l.phase === 'stopped' ? <Notice tone="bad" title="This PC and the website are not exchanging anything">{l.message} You can keep selling here. {l.waiting > 0 && `${entries(l.waiting)} of this PC have not reached the website.`}</Notice>
+      {l.phase === 'stopped' ? <Notice tone="bad" title="This PC and the website are not exchanging anything">{l.message} You can keep selling here. {l.waiting > 0 && `Not on the website yet: ${entries(l.waiting)} of this PC.`}</Notice>
         : l.phase === 'ok' ? <Notice tone="ok" title={l.waiting ? `Sending ${entries(l.waiting)}` : 'Everything on this PC is on the website too'}>{l.lastAt && `Last checked: ${dateTime(l.lastAt)}.`}</Notice>
         : <Notice tone="warn" title={l.waiting ? `${entries(l.waiting)} waiting to be sent` : 'No connection to the website'}>{l.message} Keep selling as usual.{l.waitingSince && ` The oldest is from ${dateTime(l.waitingSince)}.`}{l.lastAt && ` Last connected: ${dateTime(l.lastAt)}.`}</Notice>}
       {l.clockMinutes !== 0 && <Notice tone="warn" title={`The clock of this PC is ${plural(Math.abs(l.clockMinutes), 'minute')} ${l.clockMinutes > 0 ? 'ahead' : 'behind'}`}>Put it right in the Windows settings. Receipts and reports use its time.</Notice>}
@@ -29,7 +29,7 @@ export function LinkChip() {
   const q = useLink(); const [open, setOpen] = useState(false); const l = q.data; if (!l) return null; const calm = l.phase === 'ok' || l.phase === 'copying'; const Icon = l.phase === 'stopped' ? CloudAlert : !calm ? CloudOff : l.waiting ? CloudUpload : CloudCheck;
   return (
     <>
-      <button type="button" data-testid="link" title="This PC and the website" className={cx('ml-auto flex min-h-11 flex-none items-center gap-1.5 rounded-md px-2 text-[0.88rem] hover:bg-white/10 md:ml-0', calm ? 'text-[#a9dccb]' : l.phase === 'stopped' ? 'bg-[#ffb4a8] font-semibold text-ink hover:bg-[#ffb4a8]' : 'text-[#ffcf70]')} onClick={() => setOpen(true)}><Icon size={18} aria-hidden /><span role="status" className={cx(calm && 'hidden xl:inline')}>{linkWords(l)}</span></button>
+      <button type="button" data-testid="link" title="This PC and the website" className={cx('ml-auto flex min-h-11 flex-none items-center gap-1.5 rounded-md px-2 text-[0.88rem] hover:bg-white/10 md:ml-2', calm ? 'text-[#a9dccb]' : l.phase === 'stopped' ? 'bg-[#ffb4a8] font-semibold text-ink hover:bg-[#ffb4a8]' : 'text-[#ffcf70]')} onClick={() => setOpen(true)}><Icon size={18} aria-hidden /><span role="status" className={cx(calm && 'hidden xl:inline')}>{linkWords(l)}</span></button>
       {open && <Dialog title="This PC and the website" onClose={() => setOpen(false)}><LinkDetails l={l} /></Dialog>}
     </>
   );
