@@ -6,6 +6,7 @@ import { sha256 } from '@pos/storage-json';
 import type { Ctx, Router } from '../http.ts';
 import { adminProducts, adminVariant, brief, filterVariants, pageOf, picker, resolveCode, searchCatalog, type VariantFilter } from '../services/catalog.ts';
 import { Stash } from '../services/jobs.ts';
+import type { LinkService } from '../services/link.ts';
 
 const money = z.number().int().nonnegative().max(100_000_000_000); const qty = z.number().int().nonnegative().max(1_000_000_000);
 export const paging = { page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50) };
@@ -17,7 +18,7 @@ const BoxQty = z.number().int().min(2, 'A box must hold at least 2.').max(100_00
 const Barcodes = z.array(z.object({ code: z.string().min(1).max(80), type: z.enum(['INTERNAL', 'SUPPLIER', 'GTIN']) })).max(20);
 interface BulkRow { id: string; version: number; patch: VariantPatch; before: Record<string, unknown>; after: Record<string, unknown> }
 
-export function catalogRoutes(r: Router) {
+export function catalogRoutes(r: Router, link: LinkService) {
   /* ---------- Shared with the till: no cost, margin or supplier fields ---------- */
   r.get('/catalog/search', { summary: 'Search products by code, name, brand, category or option words', perm: 'price.view', query: z.object({ q: z.string().max(200).default(''), categoryId: z.string().optional(), favorites: bool.optional(), locationId: z.string().optional(), ...paging }) }, (c) => searchCatalog(c.state, { ...c.query, loc: c.location(c.query.locationId) }));
   r.get('/catalog/resolve', { summary: 'Exact lookup of one scanned code', perm: 'price.view', query: z.object({ code: z.string().min(1).max(200), locationId: z.string().optional() }) }, (c) => {
@@ -29,7 +30,9 @@ export function catalogRoutes(r: Router) {
     const p = c.state.get('products', c.param('id')); if (!p || ((!p.active || p.draft) && !c.isAdmin)) throw notFound('Product'); const sel = Object.fromEntries(c.query.sel.split(',').filter(Boolean).map((x) => x.split(':') as [string, string])); return picker(c.state, p.id, c.location(c.query.locationId), sel, c.query.q, c.query.limit);
   });
   r.get('/media/:id', { summary: 'A product image or the store logo', perm: 'price.view', query: z.object({ size: z.enum(['full', 'thumb']).default('thumb') }) }, async (c) => {
-    const m = c.state.get('media', c.param('id')); if (!m) throw notFound('Image'); const b = await c.app.journal.media(c.query.size === 'thumb' ? `${m.id}.thumb` : m.id); return c.reply.header('content-type', m.mime).header('cache-control', 'private, max-age=604800, immutable').header('x-content-type-options', 'nosniff').send(b);
+    const m = c.state.get('media', c.param('id')); if (!m) throw notFound('Image'); const file = c.query.size === 'thumb' ? `${m.id}.thumb` : m.id;
+    // On a linked PC a new picture may still be on its way.
+    const b = await c.app.journal.media(file).catch(async (e: unknown) => { if (!link.record) throw e; await link.bringMedia(m.id).catch(() => { throw notFound('Image'); }); return c.app.journal.media(file); }); return c.reply.header('content-type', m.mime).header('cache-control', 'private, max-age=604800, immutable').header('x-content-type-options', 'nosniff').send(b);
   });
 
   /* ---------- Admin: products ---------- */
@@ -122,7 +125,7 @@ export function catalogRoutes(r: Router) {
   for (const [t, one] of [['categories', 'Category'], ['brands', 'Brand']] as const) r.patch(`/${t}/:id`, { ...view, summary: `Rename a ${one.toLowerCase()}`, body: z.object({ name: z.string().trim().min(1).max(80) }) }, (c) => c.write((tx) => { const x = tx.must(t, c.param('id'), one); const norm = normKey(c.body.name); const dup = tx.state[t === 'categories' ? 'categoryByNorm' : 'brandByNorm'].get(norm); if (dup && dup !== x.id) throw conflict('NAME_TAKEN', `${c.body.name} already exists.`); tx.update(t, x, { name: c.body.name, norm }); tx.audit(`${one.toLowerCase()}.rename`, x.id, c.body.name, { from: x.name }); return { id: x.id }; }));
 
   /* ---------- Barcodes, labels, images ---------- */
-  r.post('/barcodes/generate', { ...view, summary: 'Give items without a barcode a store-internal Code 128 code', idem: true, op: 'barcode.generate', body: z.object({ ids: z.array(z.string()).max(5000).optional(), selectionId: z.string().optional() }) }, async (c) => { const done = c.earlier<{ assigned: number }>(); if (done) return done; const ids = c.body.selectionId ? (await selections.get(c.body.selectionId, c.user.id, 'selection')).ids : (c.body.ids ?? []); return c.bulk(async (tx) => { let n = 0; for (const id of ids) { const v = tx.get('variants', id); if (!v || v.barcodes.length) continue; let code: string; do code = `S${String(tx.next('barcodeSeq')).padStart(8, '0')}`; while (tx.tokenOwner(code)); patchVariant(tx, id, { barcodes: [{ code, type: 'INTERNAL' }] }); if (turnOver()) await breathe(); } return { assigned: n }; }); });
+  r.post('/barcodes/generate', { ...view, summary: 'Give items without a barcode a store-internal Code 128 code', idem: true, op: 'barcode.generate', body: z.object({ ids: z.array(z.string()).max(5000).optional(), selectionId: z.string().optional() }) }, async (c) => { const done = c.earlier<{ assigned: number }>(); if (done) return done; const ids = c.body.selectionId ? (await selections.get(c.body.selectionId, c.user.id, 'selection')).ids : (c.body.ids ?? []); return c.bulk(async (tx) => { let n = 0; for (const id of ids) { const v = tx.get('variants', id); if (!v || v.barcodes.length) continue; let code: string; do code = `S${tx.mark}${String(tx.next('barcodeSeq')).padStart(8, '0')}`; while (tx.tokenOwner(code)); patchVariant(tx, id, { barcodes: [{ code, type: 'INTERNAL' }] }); if (turnOver()) await breathe(); } return { assigned: n }; }); });
   r.post('/labels/preview', { ...view, summary: 'Data for a sheet of labels', body: z.object({ ids: z.array(z.string()).max(2000).optional(), selectionId: z.string().optional() }) }, async (c) => { const ids = c.body.selectionId ? (await selections.get(c.body.selectionId, c.user.id, 'selection')).ids : (c.body.ids ?? []); if (ids.length > 2000) throw invalid('ids', 'Print up to 2,000 different items at a time.'); return { labels: ids.map((id) => brief(c.state, id, c.location())).map((b) => ({ id: b.id, name: b.productName, optionText: b.optionText, sku: b.sku, barcode: b.barcode ?? b.sku, priceMinor: b.priceMinor, stock: b.available })), storeName: c.state.settings!.store.name }; });
   r.post('/media', { summary: 'Upload a product image or logo. It is re-encoded before it is stored', perm: 'catalog.edit', raw: true }, async (c) => {
     const body = c.body as unknown; if (!Buffer.isBuffer(body) || !body.length) throw invalid('file', 'Choose an image file.'); if (body.length > 10 * 1024 * 1024) throw new AppError(413, 'TOO_LARGE', 'Images can be up to 10 MB.');

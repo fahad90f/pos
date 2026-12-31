@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { AppError, SCHEMA_VERSION, conflict, type TableName } from '@pos/contracts';
-import { State, Tx, bootstrap, newId, SYSTEM, type Actor, type Change, breathe, turnOver, urgently, validateRecord } from '@pos/domain';
+import { State, Tx, bootstrap, isShared, newId, SYSTEM, type Actor, type Change, breathe, turnOver, urgently } from '@pos/domain';
 import { Behind, DatabaseError, DatabaseJournal, entryWeight, Journal, Libsql, RecoveryIncident, Rewound, StorageError, sha256, type Applier, type FaultPoint, type Store } from '@pos/storage-json';
 import type { Config } from './config.ts';
 
@@ -87,9 +87,14 @@ export class App {
   private async reopen() { this.ready = false; const { along } = this.db!; this.ring.length = 0; this.retryAt = 0; this.state = new State(); this.journal = this.makeJournal(); this.db!.along = along; await this.open(); }
 
   /** The last changes, for pages that ask what is new instead of keeping a connection open. */
-  private readonly ring: { seq: number; topics: string[] }[] = [];
+  private readonly ring: { seq: number; topics: string[]; /** The shared records it touched, or null when they were too many to keep. */ keys: string[] | null }[] = [];
   /** Kinds of records changed after `since`, or null when that is too long ago to tell. */
   changedSince(since: number): string[] | null { if (since === this.state.seq) return []; if (since > this.state.seq || !this.ring.length || this.ring[0]!.seq > since + 1) return null; return [...new Set(this.ring.filter((x) => x.seq > since).flatMap((x) => x.topics))]; }
+  /** Shared records touched after entry `after` up to `to`, in the order they were first touched. null when that is so much that sending everything is no more work. */
+  async changedKeys(after: number, to: number): Promise<string[] | null> {
+    const some = this.ring.filter((x) => x.seq > after && x.seq <= to); if (some.length === to - after && some.every((x) => x.keys)) return [...new Set(some.flatMap((x) => x.keys!))];
+    if (to - after > 3000) return null; const out = new Set<string>(); for await (const e of this.journal.since(after, to)) { for (const c of e.changes as Change[]) if (isShared(c.t)) out.add(`${c.t}/${c.id}`); if (out.size > 200_000) return null; } return [...out];
+  }
   private lastSweep = 0;
   /** Housekeeping in the database. Done while answering a page's quiet question, because such a host stops the server between requests. */
   async upkeep() {
@@ -120,11 +125,13 @@ export class App {
   private commitMeta(m: WriteMeta, tx: Tx, txId: string) { return { txId, at: tx.stamp.at, businessDate: tx.stamp.businessDate, actorId: m.actor.id, op: m.op, requestId: m.requestId, requestDigest: m.idem?.digest ?? '' }; }
   private rememberResult(tx: Tx, m: WriteMeta, result: unknown) { if (m.idem) tx.put('idempotency', { id: `${m.op}:${m.idem.key}`, digest: m.idem.digest, userId: m.actor.id, op: m.op, at: tx.stamp.at, result: result ?? null }); }
   /** Take over what this server has just recorded, unless the store was read again from the start in the meantime. */
-  private land(tx: Tx, changes: Change[], seq: number, op: string) { if (tx.state !== this.state) return; this.state.apply(changes, seq); this.published(seq, changes, op); }
+  private land(tx: Tx, changes: Change[], seq: number, op: string) { if (tx.state !== this.state) return; this.state.apply(changes, seq); this.recorded?.({ seq, checksum: this.journal.lastChecksum, op, changes }); this.published(seq, changes, op); }
+  /** On a linked PC: told every entry at the moment it is recorded here. */
+  recorded: ((e: { seq: number; checksum: string; op: string; changes: Change[] }) => void) | null = null;
   private published(seq: number, changes: Change[], op: string) {
     if (this.ring.length && this.ring[this.ring.length - 1]!.seq !== seq - 1) this.ring.length = 0;
-    this.applier.seq = seq; const topics = [...new Set(changes.map((c) => c.t))].filter((t) => !['audit', 'idempotency', 'counters', 'sessions'].includes(t));
-    this.ring.push({ seq, topics }); if (this.ring.length > 2000) this.ring.splice(0, 1000);
+    this.applier.seq = seq; const topics = [...new Set(changes.map((c) => c.t))].filter((t) => !['audit', 'idempotency', 'counters', 'sessions', 'link'].includes(t));
+    this.ring.push({ seq, topics, keys: changes.length > 5000 ? null : changes.filter((c) => isShared(c.t)).map((c) => `${c.t}/${c.id}`) }); if (this.ring.length > 2000) this.ring.splice(0, 1000);
     if (topics.length) this.events.emit('commit', { seq, topics, op });
     this.sinceSnapshot += this.db ? entryWeight(changes.length) : 1 + Math.floor(changes.length / 500);
     if (this.state.words.waiting > 200) this.indexWords();
@@ -175,7 +182,7 @@ export class App {
       for (let attempt = 0; attempt < 4; attempt++) {
         const again = this.replay(m); if (again) return { result: again.result as T, replayed: true }; this.guard();
         const tx = new Tx(this.state, m.actor, new Date(), m.requestId); tx.reads = new Map(); progress?.('Preparing'); const result = await prepare(tx); this.rememberResult(tx, m, result);
-        const changes: Change[] = []; for (const c of tx.changes.values()) { changes.push(c.r === null ? c : { ...c, r: validateRecord(c.t, c.r) }); if (turnOver()) await breathe(); }
+        const changes: Change[] = []; for (const c of tx.changes.values()) { changes.push(tx.sealed(c)); if (turnOver()) await breathe(); }
         const txId = newId('tx'); progress?.('Writing'); const payloads = await this.journal.stage(txId, changes); progress?.('Publishing');
         try {
           const done = await this.enqueue(async () => {

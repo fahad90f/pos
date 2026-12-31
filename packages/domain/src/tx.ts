@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { APPEND_ONLY, TABLES, notFound, type Rec, type Role, type TableName } from '@pos/contracts';
+import { APPEND_ONLY, OWN_TABLES, TABLES, notFound, type Rec, type Role, type TableName } from '@pos/contracts';
 import type { Change, State, View } from './state.ts';
 import { stamp, type Stamp } from './time.ts';
 
@@ -86,20 +86,26 @@ export class Tx implements View {
     this.put('counters', { id: counterId, value });
     return value;
   }
-  /** Yearly document number such as MAIN-2026-000001. Allocated inside the writer, so it is never reused. */
+  /** The mark a linked PC puts into every number it gives out, such as W1. Without internet it cannot ask which number is free, so it has a series of its own. */
+  get mark(): string { const l = this.state.get('link', 'link'); return l ? `${l.code}-` : ''; }
+  /** Yearly document number such as MAIN-2026-000001, or MAIN-W1-2026-000001 on a linked PC. Allocated inside the writer, so it is never reused. */
   docNumber(kind: string): string {
     const code = this.state.settings?.storeCode ?? 'MAIN'; const year = this.stamp.businessDate.slice(0, 4);
     const n = this.next(`doc:${kind}:${year}`);
-    return `${code}-${kind === 'INV' ? '' : `${kind}-`}${year}-${String(n).padStart(6, '0')}`;
+    return `${code}-${kind === 'INV' ? '' : `${kind}-`}${this.mark}${year}-${String(n).padStart(6, '0')}`;
   }
+  /** Take over a record from another copy of the shop exactly as it is. The usual rules were applied where it was made. */
+  take(t: TableName, id: string, r: unknown) { this.changes.set(`${t}/${id}`, { t, id, r }); }
   audit(action: string, target: string, targetLabel: string, details: Record<string, unknown> = {}, outcome: 'OK' | 'DENIED' | 'FAILED' = 'OK') {
     this.put('audit', { id: newId('aud'), at: this.stamp.at, actorId: this.actor.id, actorName: this.actor.name, action, target, targetLabel, outcome, requestId: this.requestId, details });
   }
   /** Validate every written record against its schema before it can reach the disk. */
-  finish(): Change[] {
-    const out: Change[] = [];
-    for (const c of this.changes.values()) out.push(c.r === null ? c : { ...c, r: validateRecord(c.t, c.r) });
-    return out;
+  finish(): Change[] { return [...this.changes.values()].map((c) => this.sealed(c)); }
+  /** This transaction only takes over what another copy of the shop recorded, so there is nothing to send back. */
+  taking = false;
+  sealed(c: Change): Change {
+    if (c.r === null) return c; const r = validateRecord(c.t, c.r); const b = this.taking || OWN_TABLES.has(c.t) || APPEND_ONLY.has(c.t) || !this.state.get('link', 'link') ? undefined : this.state.get(c.t, c.id);
+    return b ? { ...c, r, b } : { ...c, r };
   }
 }
 export function validateRecord(t: TableName, r: unknown): unknown {

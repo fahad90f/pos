@@ -34,6 +34,7 @@ export interface Me {
   permissions: Permission[]; csrf: string; locked: boolean; register: { id: string; name: string; locationId: string; locationName: string } | null; shift: ShiftBrief | null; recentAuth: boolean;
   config: PublicConfig; pendingTax: boolean; /** The host throws its files away: a trial, not a shop. */ temporary: boolean;
   /** Where the records are kept. With a shared database, pages ask every few seconds what changed instead of keeping a connection open. */ store: 'files' | 'database';
+  /** The page runs inside the Windows program. */ desktop: boolean; /** This PC keeps a copy of a website's shop. */ linked: boolean;
   /** The last recorded entry when this was answered. */ sequence: number;
 }
 export type PublicConfig = Pick<SettingsRec, 'store' | 'storeCode' | 'currency' | 'timeZone' | 'receipt' | 'discounts' | 'returns' | 'shift' | 'scanner' | 'shortcuts' | 'units' | 'priceLists' | 'expenseCategories'> & { idleLockMinutes: number; credit: NonNullable<SettingsRec['credit']> };

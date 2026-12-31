@@ -67,22 +67,24 @@ export function claimTokens(tx: Tx, variantId: string, sku: string, barcodes: st
 }
 export const computedPrice = (p: Pick<ProductRec, 'basePriceMinor' | 'surcharges'>, options: Record<string, string>) => Math.max(0, Object.values(options).reduce((t, v) => t + (p.surcharges[v] ?? 0), p.basePriceMinor));
 
-export function renderSku(view: View, pattern: string, product: ProductRec, options: Record<string, string>, seq: number): string {
+/** `seq` is the running number as it is written, so with the mark of a linked PC where there is one. */
+export function renderSku(view: View, pattern: string, product: ProductRec, options: Record<string, string>, seq: string): string {
   let used = false;
   const s = pattern.replace(/\{(\w+)\}/g, (_, t: string) => {
     if (t === 'product') return slugCode(product.code);
-    if (t === 'sequence' || t === 'seq') { used = true; return String(seq).padStart(4, '0'); }
+    if (t === 'sequence' || t === 'seq') { used = true; return seq; }
     const key = t.replace(/Code$/, ''); const aid = product.attributeIds.find((id) => view.get('attributes', id)?.key.toLowerCase() === key.toLowerCase());
     const val = aid ? view.get('attributes', aid)!.values.find((v) => v.id === options[aid]) : undefined;
     return val?.code ?? '';
   }).replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
-  return s || (used ? String(seq) : `ITEM-${seq}`);
+  return s || (used ? seq : `ITEM-${seq}`);
 }
+export const seqText = (tx: Tx, n: number) => `${tx.mark}${String(n).padStart(4, '0')}`;
 /** Pattern-based SKU for one new item. Falls back to a numbered suffix when the pattern alone is not unique. */
 export function autoSku(tx: Tx, product: ProductRec, options: Record<string, string>): string {
   const pattern = tx.state.settings!.catalog.skuPattern; const needsSeq = /\{seq(uence)?\}/.test(pattern);
-  let sku = renderSku(tx, pattern, product, options, needsSeq ? tx.next('skuSeq') : 0);
-  while (tx.tokenOwner(normKey(sku))) sku = `${sku.replace(/-\d{4,}$/, '')}-${String(tx.next('skuSeq')).padStart(4, '0')}`;
+  let sku = renderSku(tx, pattern, product, options, needsSeq ? seqText(tx, tx.next('skuSeq')) : '0');
+  while (tx.tokenOwner(normKey(sku))) sku = `${sku.replace(/(-W\d+)?-\d{4,}$/, '')}-${seqText(tx, tx.next('skuSeq'))}`;
   return sku;
 }
 

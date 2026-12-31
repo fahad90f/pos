@@ -4,5 +4,6 @@ export * from './permissions.ts';
 export * from './records.ts';
 export * from './errors.ts';
 export * from './api.ts';
+export * from './sync.ts';
 export * from './messages.ts';
 export * from './paper.ts';

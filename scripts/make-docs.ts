@@ -29,6 +29,7 @@ const ABOUT: Record<TableName, string> = {
   goodsReceipts: 'Deliveries. Freight is shared over the accepted units and becomes part of their cost.', supplierReturns: 'Stock sent back to a supplier.', transfers: 'Stock moving between locations. It is in transit until received.', counts: 'Stock counts with the stock version seen when each item was counted.',
   imports: 'Committed import batches with the file digest that blocks a second run.', importUndo: 'What is needed to reverse an import safely.', importMappings: 'Saved column mappings.', media: 'Re-encoded product images and logos. The files are in `private-media/`.', audit: 'Who did what and when. Secrets are never included.',
   counters: 'Last number used for receipts, returns and other documents.', idempotency: 'The result stored for each request key, so a repeated request returns the first result.',
+  devices: 'Windows PCs that keep their own copy of this shop. Only a digest of each PC’s key is stored. `taken` says how much of what the PC recorded has arrived.', link: 'Only on such a PC: the shop it belongs to and how far the two copies agree.',
 };
 const typeName = (s: any): string => {
   if (!s || typeof s !== 'object') return 'any'; if (s.const !== undefined) return `\`${s.const}\``; if (s.enum) return s.enum.map((e: unknown) => `\`${e}\``).join(', ');

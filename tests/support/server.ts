@@ -38,7 +38,7 @@ export class Server {
   client() { return new Client(this.base); }
   async start(extra: Record<string, string> = {}): Promise<this> {
     // POS_TEST_STORE=database runs the same tests against a store in a database.
-    if (process.env.POS_TEST_STORE === 'database' && !this.database && !['POS_TEMPORARY_DISK', 'VERCEL', 'TURSO_DATABASE_URL'].some((k) => this.env[k])) { this.database = await new Database().start(); this.ownDatabase = true; }
+    if (process.env.POS_TEST_STORE === 'database' && !this.database && !['POS_TEMPORARY_DISK', 'VERCEL', 'TURSO_DATABASE_URL', 'POS_DESKTOP'].some((k) => this.env[k])) { this.database = await new Database().start(); this.ownDatabase = true; }
     this.exit = null; this.log = []; this.code = ''; const p = spawn(process.execPath, ['--enable-source-maps', ...(process.env.POS_NODE_FLAGS ? process.env.POS_NODE_FLAGS.split(' ') : []), path.join(ROOT, 'dist/api/server.mjs')], { cwd: ROOT, env: { PATH: process.env.PATH!, HOME: process.env.HOME!, POS_DATA_DIR: this.dir, POS_PORT: '0', POS_ALLOW_HTTP: '1', POS_TEST_MODE: '1', POS_BACKUP_KEY_FILE: this.keyFile, POS_LOG_LEVEL: 'info', ...this.database?.env, ...this.env, ...extra }, stdio: ['ignore', 'pipe', 'pipe'] }); this.proc = p; let buf = '';
     await new Promise<void>((ok, no) => {
       const t = setTimeout(() => no(new Error(`Server did not start: ${JSON.stringify(this.log.slice(-5))}`)), 60_000); let up = false; const finish = () => { clearTimeout(t); ok(); };

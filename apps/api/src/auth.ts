@@ -1,7 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AppError, can, conflict, normKey, type ApprovalUseRec, type Permission, type Rec, type UserRec } from '@pos/contracts';
-import { newId, type Actor, type Tx } from '@pos/domain';
+import { elsewhere, newId, type Actor, type State, type Tx } from '@pos/domain';
 import { digestOf, type App } from './app.ts';
 
 // OWASP baseline for Argon2id: 19 MiB, 2 passes, 1 lane.
@@ -74,7 +74,9 @@ export class Auth {
     await this.app.mutate({ op: 'auth.login', actor: actorOf(u), requestId: '' }, (tx) => {
       if (replaces) { const old = tx.get('sessions', replaces); if (old) tx.del('sessions', replaces); }
       for (const s of tx.state.all('sessions')) if (s.expiresAt < tx.stamp.at || s.revokedAt) tx.del('sessions', s.id);
-      const used = new Set([...tx.state.all('sessions')].filter((s) => s.id !== replaces && !s.revokedAt && s.expiresAt > tx.stamp.at).map((s) => s.registerId)); const regs = u.registerIds.filter((r) => tx.get('registers', r)?.active);
+      // The Windows program has one window. Whoever signed in before and never signed out is not working on this register any more.
+      if (this.app.cfg.desktop) for (const s of tx.state.all('sessions')) if (s.registerId && s.id !== replaces && tx.get('sessions', s.id)) tx.put('sessions', { ...s, registerId: null });
+      const used = this.app.cfg.desktop ? new Set() : new Set([...tx.state.all('sessions')].filter((s) => s.id !== replaces && !s.revokedAt && s.expiresAt > tx.stamp.at).map((s) => s.registerId)); const regs = registersFor(tx.state, u);
       const mine = regs.find((r) => { const sh = tx.state.openShiftByRegister.get(r); return sh && tx.get('shifts', sh)!.operatorId === u.id; });
       tx.put('sessions', { id, userId: u.id, createdAt: tx.stamp.at, expiresAt: new Date(tx.now.getTime() + hours * 3_600_000).toISOString(), csrf: randomBytes(24).toString('base64url'), locked: false, revokedAt: null, registerId: mine && !used.has(mine) ? mine : regs.length === 1 && !used.has(regs[0]!) ? regs[0]! : null });
       tx.audit('auth.login', u.id, u.username);
@@ -124,6 +126,10 @@ export class Auth {
     const hash = digestOf(code.trim()); const own = this.app.cfg.setupCode; const s = this.setupSecret; if (own && own.length >= 16 && timingSafeEqual(Buffer.from(hash), Buffer.from(digestOf(own)))) return true;
     return (!!s && s.until > Date.now() && s.hash === hash) || !!(await this.app.db?.blob('shared', `setup/${hash}`));
   }
+}
+/** The registers someone may work on here. A linked PC has one of its own, open to everybody who can sign in there. Everywhere else it depends on the account. */
+export function registersFor(s: State, u: UserRec, all = false): string[] {
+  const l = s.get('link', 'link'); const ids = l ? [l.registerId] : all ? [...s.all('registers')].map((x) => x.id) : u.registerIds; return ids.filter((r) => s.get('registers', r)?.active && !elsewhere(s, r));
 }
 export const actorOf = (u: UserRec): Actor => ({ id: u.id, name: u.name, role: u.role });
 export function requirePerm(u: UserRec, p: Permission) { if (!can(u.role, p)) throw new AppError(403, 'FORBIDDEN', 'You do not have permission to do this.'); }

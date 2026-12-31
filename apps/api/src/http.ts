@@ -95,7 +95,7 @@ export class Router {
   }
 }
 /** Which kinds of changes an account may hear about. */
-export const mayHear = (u: UserRec, topic: string) => can(u.role, 'reports') || ['products', 'variants', 'balances', 'holds', 'shifts', 'settings', 'categories', 'promotions', 'customers', 'receivables'].includes(topic);
+export const mayHear = (u: UserRec, topic: string) => can(u.role, 'reports') || ['products', 'variants', 'balances', 'holds', 'shifts', 'settings', 'categories', 'promotions', 'customers', 'receivables', 'link'].includes(topic);
 export async function lockSession(app: App, u: UserRec, s: SessionRec) { await app.mutate({ op: 'auth.lock', actor: actorOf(u), requestId: '' }, (tx) => { const cur = tx.get('sessions', s.id); if (cur && !cur.locked) { tx.put('sessions', { ...cur, locked: true }); tx.audit('auth.lock', u.id, u.username); } }); }
 
 const MAX_UPLOAD = 25 * 1024 * 1024;
@@ -112,6 +112,8 @@ export async function buildServer(app: App, auth: Auth): Promise<{ fastify: Fast
     const size = Number(req.headers['content-length'] ?? 0); if (size <= MAX_UPLOAD || size > 8 * MAX_UPLOAD) return;
     await new Promise<void>((done) => { req.raw.once('end', done).once('close', done).once('error', () => done()).resume(); }); throw new AppError(413, 'TOO_LARGE', 'That file is too large. The limit is 25 MB.');
   });
+  // The Windows program listens to this PC alone. A web page that makes its own name point here still sends that name, so only the real ones are accepted.
+  if (app.cfg.desktop) f.addHook('onRequest', async (req) => { if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '')) throw new AppError(403, 'ORIGIN', 'This address is only for the program on this PC.'); });
   f.addHook('onRequest', async (req) => {
     if (['GET', 'HEAD'].includes(req.method)) return; const o = req.headers.origin;
     if (o && !(app.cfg.publicOrigins.includes(o) || o === `${req.protocol}://${req.host}` || (!app.cfg.publicOrigins.length && o.replace(/^https?:\/\//, '') === req.host))) throw new AppError(403, 'ORIGIN', 'Requests from another site are not accepted.');

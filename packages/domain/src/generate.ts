@@ -1,6 +1,6 @@
 import { breathe, turnOver } from './pace.ts';
 import { comboKeyOf, conflict, invalid, normKey, type GeneratedRow, type ProductRec } from '@pos/contracts';
-import { addVariant, attrKey, computedPrice, ensureAttribute, ensureValue, renderSku } from './catalog.ts';
+import { addVariant, attrKey, computedPrice, ensureAttribute, ensureValue, renderSku, seqText } from './catalog.ts';
 import type { Tx } from './tx.ts';
 
 export const GENERATION_LIMIT = 50_000;
@@ -39,8 +39,8 @@ export async function previewGeneration(tx: Tx, spec: GenerationSpec): Promise<{
     let sku = ''; let note = '';
     if (existing) sku = tx.get('variants', existing)!.sku;
     else if (!excluded) {
-      sku = renderSku(tx, pattern, product, options, ++seq);
-      if (taken.has(normKey(sku)) || tx.tokenOwner(normKey(sku))) { sku = `${sku}-${String(seq).padStart(4, '0')}`; note = 'SKU numbered to stay unique'; }
+      sku = renderSku(tx, pattern, product, options, seqText(tx, ++seq));
+      if (taken.has(normKey(sku)) || tx.tokenOwner(normKey(sku))) { sku = `${sku}-${seqText(tx, seq)}`; note = 'SKU numbered to stay unique'; }
       taken.add(normKey(sku));
     }
     const extra = Object.values(options).some((v) => surcharges[v]);

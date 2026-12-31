@@ -70,7 +70,7 @@ export function sellingRoutes(r: Router) {
     const registerId = c.register(); const loc = c.location(); return c.write((tx) => {
       const totalMinor = priceCart(tx, c.body.cart, { now: tx.now, locationId: loc, canOverride: true }).totals.totalMinor; const prev = c.body.holdId ? tx.get('holds', c.body.holdId) : null;
       if (prev) { if (prev.status !== 'CLAIMED' || prev.claimedBy !== tx.actor.id) throw conflict('HOLD_TAKEN', 'This held cart was taken by someone else.'); tx.update('holds', prev, { cart: c.body.cart, nickname: c.body.nickname || prev.nickname, totalMinor, status: 'HELD', claimedBy: null }); return { id: prev.id, ref: prev.ref }; }
-      const id = newId('hold'); const ref = `H${String(tx.next('holdSeq')).padStart(4, '0')}`; tx.put('holds', { id, ref, nickname: c.body.nickname, ownerId: tx.actor.id, ownerName: tx.actor.name, registerId, locationId: loc, cart: c.body.cart, totalMinor, status: 'HELD', claimedBy: null, ...tx.fresh() }); return { id, ref };
+      const id = newId('hold'); const ref = `H${tx.mark}${String(tx.next('holdSeq')).padStart(4, '0')}`; tx.put('holds', { id, ref, nickname: c.body.nickname, ownerId: tx.actor.id, ownerName: tx.actor.name, registerId, locationId: loc, cart: c.body.cart, totalMinor, status: 'HELD', claimedBy: null, ...tx.fresh() }); return { id, ref };
     });
   });
   r.post('/holds/:id/claim', { summary: 'Resume a held cart on this till and re-check its prices and stock', perm: 'hold', op: 'hold.claim' }, async (c) => {

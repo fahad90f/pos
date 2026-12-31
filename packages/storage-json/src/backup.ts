@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
 import tar from 'tar-stream';
 import type { Store } from './journal.ts';
-import { ensureDir, sha256, syncDir, writeNew } from './files.ts';
+import { ensureDir, patiently, sha256, syncDir, writeNew } from './files.ts';
 
 /*
  * Backup file: magic, 12-byte nonce, AES-256-GCM ciphertext of a gzipped tar, 16-byte tag. A backup locked with a
@@ -42,7 +42,7 @@ export async function createBackup(j: Store, lock: BackupLock, destDir: string):
   try {
     await Promise.all([feed.catch((e) => { pack.destroy(e as Error); throw e; }), pipeline(pack, createGzip({ level: 6 }), cipher, out)]);
     const h = await fsp.open(tmp, 'a'); try { await h.appendFile(cipher.getAuthTag()); await h.sync(); } finally { await h.close(); }
-    await fsp.rename(tmp, file); await syncDir(destDir);
+    await patiently(() => fsp.rename(tmp, file)); await syncDir(destDir, file);
   } catch (e) { await fsp.rm(tmp, { force: true }); throw e; }
   return { file, bytes: (await fsp.stat(file)).size, manifest };
 }

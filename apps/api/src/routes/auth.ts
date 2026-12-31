@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AppError, ROLE_PERMISSIONS, can, cleanText, conflict, invalid, normKey, type Me, type PublicConfig, type ShiftBrief, type ShiftRec, type UserRec } from '@pos/contracts';
-import { SYSTEM, activeTax, creditRules, newId, stamp, type State } from '@pos/domain';
-import { actorOf, checkPasswordStrength, hashSecret, newTotpSecret, totpStep, type SessionRec } from '../auth.ts';
+import { SYSTEM, activeTax, creditRules, elsewhere, newId, stamp, type State } from '@pos/domain';
+import { actorOf, checkPasswordStrength, hashSecret, newTotpSecret, registersFor, totpStep, type SessionRec } from '../auth.ts';
 import { digestOf, type App } from '../app.ts';
 import { COOKIE, lockSession, type Ctx, type Router } from '../http.ts';
 import { Stash } from '../services/jobs.ts';
@@ -16,7 +16,7 @@ export function meOf(app: App, u: UserRec, s: SessionRec, recentAuth: boolean): 
   const st = app.state; const reg = s.registerId ? st.get('registers', s.registerId) : null; const shiftId = reg ? st.openShiftByRegister.get(reg.id) : undefined;
   return {
     user: { id: u.id, username: u.username, name: u.name, role: u.role, prefs: u.prefs, mfa: !!u.mfa, hasPin: !!u.pinHash, registerIds: u.registerIds, locationIds: u.locationIds }, permissions: [...ROLE_PERMISSIONS[u.role]], csrf: s.csrf, locked: s.locked,
-    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st), temporary: isTrial(app), store: app.journal.kind, sequence: st.seq,
+    register: reg ? { id: reg.id, name: reg.name, locationId: reg.locationId, locationName: st.get('locations', reg.locationId)!.name } : null, shift: shiftId ? shiftBrief(st.get('shifts', shiftId)!) : null, recentAuth, config: publicConfig(st), temporary: isTrial(app), store: app.journal.kind, desktop: app.cfg.desktop, linked: !!st.get('link', 'link'), sequence: st.seq,
     pendingTax: !activeTax(st, stamp(new Date(), st.settings!.timeZone).businessDate),
   };
 }
@@ -25,13 +25,15 @@ export function authRoutes(r: Router) {
   const setCookie = (c: Ctx, token: string | null) => c.reply.setCookie(COOKIE, token ?? '', { path: '/', httpOnly: true, sameSite: 'strict', secure: c.app.cfg.secureCookies, ...(token ? { maxAge: c.state.settings!.security.sessionHours * 3600 } : { maxAge: 0 }) });
   const me = (c: Ctx<unknown, unknown>, s = c.session) => { const session = c.state.get('sessions', s.id)!; return meOf(c.app, c.state.get('users', session.userId)!, session, c.auth.isRecent(s.id)); };
 
-  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, async (c) => { if (c.app.db) await showSetupCode(c.auth); return { needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name, temporary: isTrial(c.app), store: c.app.journal.kind }; });
+  r.get('/setup/status', { summary: 'Whether the first admin still has to be created', public: true }, async (c) => { if (c.app.db) await showSetupCode(c.auth); return { desktop: c.app.cfg.desktop, needsSetup: c.auth.needsSetup, storeName: c.auth.needsSetup ? '' : c.state.settings!.store.name, temporary: isTrial(c.app), store: c.app.journal.kind }; });
   r.post('/setup', {
     summary: 'Create the first admin with the one-use installation code', public: true,
-    body: z.object({ code: z.string().min(6).max(100), name: z.string().min(1).max(80), username: z.string().min(3).max(60), password: Password, storeName: z.string().min(1).max(120), address: z.string().max(300).default(''), phone: z.string().max(60).default(''), timeZone: z.string().default('Asia/Karachi'), currency: z.string().length(3).default('PKR'), tax: z.discriminatedUnion('mode', [z.object({ mode: z.literal('LATER') }), z.object({ mode: z.literal('NONE') }), z.object({ mode: z.enum(['EXCLUSIVE', 'INCLUSIVE']), name: z.string().min(1).max(80), rateBps: z.number().int().min(1).max(10000) })]) }),
+    body: z.object({ code: z.string().max(100).default(''), name: z.string().min(1).max(80), username: z.string().min(3).max(60), password: Password, storeName: z.string().min(1).max(120), address: z.string().max(300).default(''), phone: z.string().max(60).default(''), timeZone: z.string().default('Asia/Karachi'), currency: z.string().length(3).default('PKR'), tax: z.discriminatedUnion('mode', [z.object({ mode: z.literal('LATER') }), z.object({ mode: z.literal('NONE') }), z.object({ mode: z.enum(['EXCLUSIVE', 'INCLUSIVE']), name: z.string().min(1).max(80), rateBps: z.number().int().min(1).max(10000) })]) }),
   }, async (c) => {
     if (!c.auth.needsSetup) throw conflict('ALREADY_SET_UP', 'This store already has an admin. Sign in instead.');
-    const guess = `setup:${c.req.ip}`; await c.auth.checkBackoff(guess); if (!(await c.auth.setupCodeOk(c.body.code))) { await c.auth.failed(guess); throw new AppError(403, 'SETUP_CODE', `That installation code is wrong or has expired. ${c.app.db ? 'Reload this page, then look for the newest code in the server log.' : 'Restart the server to get a new one.'}`); }
+    const guess = `setup:${c.req.ip}`; await c.auth.checkBackoff(guess);
+    // The Windows program answers to this PC alone, and whoever sits at it when it is new is its owner. A site on the network needs the code from its log.
+    if (!c.app.cfg.desktop && !(await c.auth.setupCodeOk(c.body.code))) { await c.auth.failed(guess); throw new AppError(403, 'SETUP_CODE', `That installation code is wrong or has expired. ${c.app.db ? 'Reload this page, then look for the newest code in the server log.' : 'Restart the server to get a new one.'}`); }
     checkPasswordStrength(c.body.password, c.body.username); checkZone(c.body.timeZone); const passwordHash = await hashSecret(c.body.password);
     const id = await c.app.mutate({ op: 'setup', actor: SYSTEM, requestId: c.req.id }, (tx) => {
       if (!c.auth.needsSetup) throw conflict('ALREADY_SET_UP', 'This store already has an admin.');
@@ -65,9 +67,9 @@ export function authRoutes(r: Router) {
   });
   r.post('/auth/mfa/disable', { summary: 'Turn off two-step sign-in', recent: true }, async (c) => { await c.write((tx) => { tx.update('users', tx.must('users', c.user.id, 'Account'), { mfa: null }); tx.audit('auth.mfa_off', c.user.id, c.user.username); return { ok: true }; }); return me(c); });
   r.post('/auth/prefs', { summary: 'Save personal display preferences and filter presets', body: z.object({ key: z.string().regex(/^[\w.-]{1,60}$/), value: z.unknown() }) }, async (c) => { if (JSON.stringify(c.body.value ?? null).length > 20_000) throw invalid('value', 'Too much to save.'); await c.app.mutate({ op: 'prefs', actor: c.actor, requestId: c.req.id }, (tx) => { const u = tx.must('users', c.user.id, 'Account'); tx.put('users', { ...u, prefs: { ...u.prefs, [c.body.key]: c.body.value ?? null } }); }); return { ok: true }; });
-  r.get('/registers/available', { summary: 'Registers this account may use' }, (c) => [...c.state.all('registers')].filter((x) => x.active && (c.can('shift.any') || c.user.registerIds.includes(x.id))).map((x) => { const sh = c.state.openShiftByRegister.get(x.id); const other = [...c.state.all('sessions')].find((s) => s.registerId === x.id && s.id !== c.session.id && !s.revokedAt && s.expiresAt > new Date().toISOString()); return { id: x.id, name: x.name, code: x.code, location: c.state.get('locations', x.locationId)!.name, shift: sh ? shiftBrief(c.state.get('shifts', sh)!) : null, inUseBy: other ? c.state.get('users', other.userId)!.name : null }; }));
+  r.get('/registers/available', { summary: 'Registers this account may use' }, (c) => registersFor(c.state, c.user, c.can('shift.any')).map((id) => { const x = c.state.get('registers', id)!; const sh = c.state.openShiftByRegister.get(x.id); const other = [...c.state.all('sessions')].find((s) => s.registerId === x.id && s.id !== c.session.id && !s.revokedAt && s.expiresAt > new Date().toISOString()); return { id: x.id, name: x.name, code: x.code, location: c.state.get('locations', x.locationId)!.name, shift: sh ? shiftBrief(c.state.get('shifts', sh)!) : null, inUseBy: other ? c.state.get('users', other.userId)!.name : null }; }));
   r.post('/auth/register', { summary: 'Work on a register from this browser', body: z.object({ registerId: z.string().nullable(), takeOver: z.boolean().default(false) }) }, async (c) => {
-    const id = c.body.registerId; if (id) { const x = c.state.get('registers', id); if (!x?.active) throw new AppError(404, 'NOT_FOUND', 'Register was not found.'); if (!can(c.user.role, 'shift.any') && !c.user.registerIds.includes(id)) throw new AppError(403, 'FORBIDDEN', 'You are not assigned to that register.'); }
+    const id = c.body.registerId; if (id) { const x = c.state.get('registers', id); if (!x?.active) throw new AppError(404, 'NOT_FOUND', 'Register was not found.'); const away = elsewhere(c.state, id); if (away) throw conflict('USED_ELSEWHERE', away); if (!registersFor(c.state, c.user, can(c.user.role, 'shift.any')).includes(id)) throw new AppError(403, 'FORBIDDEN', 'You are not assigned to that register.'); }
     await c.app.mutate({ op: 'auth.register', actor: actorOf(c.user), requestId: c.req.id }, (tx) => {
       if (id) for (const s of tx.state.all('sessions')) if (s.registerId === id && s.id !== c.session.id && !s.revokedAt && s.expiresAt > tx.stamp.at) { if (!c.body.takeOver) throw conflict('REGISTER_IN_USE', `${tx.get('users', s.userId)!.name} is signed in on this register in another browser.`); tx.put('sessions', { ...s, registerId: null }); }
       tx.put('sessions', { ...tx.must('sessions', c.session.id, 'Session'), registerId: id }); tx.audit('register.select', id ?? '', id ? tx.get('registers', id)!.name : 'none', { takeOver: c.body.takeOver });

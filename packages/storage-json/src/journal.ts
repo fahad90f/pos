@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { DirectoryLock } from './lock.ts';
-import { RecoveryIncident, StorageError, ensureDir, sha256, syncDir, writeNew } from './files.ts';
+import { RecoveryIncident, StorageError, WINDOWS, ensureDir, patiently, sha256, syncDir, writeNew } from './files.ts';
 
-export interface Change { t: string; id: string; r: unknown }
+export interface Change { t: string; id: string; r: unknown; b?: unknown }
+/** One recorded entry, as another copy of the shop needs it. */
+export interface Entry { seq: number; checksum: string; op: string; changes: Change[] }
 export interface PayloadRef { path: string; bytes: number; sha256: string; count: number }
 export interface CommitMeta { txId: string; at: string; businessDate: string; actorId: string; op: string; requestId: string; requestDigest: string }
 export interface Envelope extends CommitMeta { schemaVersion: number; seq: number; prev: string; changes: Change[]; payloads: PayloadRef[] }
@@ -18,6 +20,8 @@ export interface Store {
   stage(txId: string, changes: Change[]): Promise<PayloadRef[]>; unstage(txId: string): Promise<void>;
   /** `base` is the last commit the decision was based on. */
   commit(meta: CommitMeta, changes: Change[], payloads: PayloadRef[], base: number, landed: Landed): Promise<number>;
+  /** The entries after `after` up to `to`, in order. */ since(after: number, to: number): AsyncIterable<Entry>;
+  /** The checksum of one entry, or null when there is none with that number. */ checksumAt(seq: number): Promise<string | null>;
   verifyAll(): Promise<number>; snapshot(applier: Applier): Promise<number>; close(applier?: Applier): Promise<void>; /** null where no disk can fill up. */ freeBytes(): number | null;
   putMedia(name: string, data: Buffer): Promise<void>; media(name: string): Promise<Buffer>;
   /** Everything a backup needs: every commit in order, each followed by its payloads, then the images. */
@@ -28,7 +32,8 @@ export interface JournalOptions { schemaVersion: number; inlineLimit?: number; c
 
 const BUCKET = 1000;
 const pad = (n: number, w: number) => String(n).padStart(w, '0');
-export const commitPath = (seq: number) => path.join('commits', pad(Math.floor((seq - 1) / BUCKET) + 1, 6), `${pad(seq, 12)}.json`);
+/** Paths kept inside commits and backups use forward slashes on every system. */
+export const commitPath = (seq: number) => path.posix.join('commits', pad(Math.floor((seq - 1) / BUCKET) + 1, 6), `${pad(seq, 12)}.json`);
 /** A commit file is one checksum line followed by the exact bytes it covers. */
 export const seal = (e: Envelope) => { const body = JSON.stringify(e); return `${sha256(body)}\n${body}`; };
 export function unseal(raw: string, file: string, fix = 'Restore this file from the most recent backup. Do not delete it.'): Envelope {
@@ -59,7 +64,7 @@ export class Journal implements Store {
     if (!o.readOnly) {
       this.lock = DirectoryLock.acquire(this.dir);
       for (const d of ['commits', 'payloads', 'snapshots', 'indexes', 'private-media', 'staging', 'backups']) await ensureDir(this.p(d));
-      const mode = fs.statSync(this.dir).mode & 0o077; if (mode) await fsp.chmod(this.dir, 0o700).catch(() => undefined);
+      const mode = fs.statSync(this.dir).mode & 0o077; if (mode && !WINDOWS) await fsp.chmod(this.dir, 0o700).catch(() => undefined);
     }
     const head = await this.scan(); const warnings: string[] = [];
     let base = 0;
@@ -100,6 +105,8 @@ export class Journal implements Store {
     if (envelope.schemaVersion > this.opts.schemaVersion) throw new RecoveryIncident(`This data was written by a newer version (schema ${envelope.schemaVersion}).`, file, 'Install the newer version of the app.');
     return { envelope, checksum: raw.slice(0, 64) };
   }
+  async *since(after: number, to: number): AsyncGenerator<Entry> { for (let seq = after + 1; seq <= Math.min(to, this.seq); seq++) { const { envelope, checksum } = await this.read(seq); yield { seq, checksum, op: envelope.op, changes: await this.changesOf(envelope) }; } }
+  async checksumAt(seq: number) { return seq < 1 || seq > this.seq ? null : seq === this.seq ? this.lastChecksum : this.checksumOf(seq); }
   private async checksumOf(seq: number) { return (await fsp.readFile(this.p(commitPath(seq)), 'utf8')).slice(0, 64); }
   async changesOf(e: Envelope): Promise<Change[]> {
     if (!e.payloads.length) return e.changes;
@@ -116,10 +123,10 @@ export class Journal implements Store {
 
   /** Write bulk changes to flushed, checksummed chunks. They stay invisible until a commit refers to them. */
   async stage(txId: string, changes: Change[]): Promise<PayloadRef[]> {
-    const dir = path.join('payloads', txId); await ensureDir(this.p(dir)); const refs: PayloadRef[] = [];
+    const dir = path.posix.join('payloads', txId); await ensureDir(this.p(dir)); const refs: PayloadRef[] = [];
     try {
       for (let i = 0; i < changes.length; i += this.opts.chunkSize) {
-        const part = changes.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = path.join(dir, `${pad(refs.length + 1, 5)}.json`);
+        const part = changes.slice(i, i + this.opts.chunkSize); const body = Buffer.from(JSON.stringify(part)); const file = path.posix.join(dir, `${pad(refs.length + 1, 5)}.json`);
         await writeNew(this.p(file), body); refs.push({ path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await this.breathe();
       }
       await syncDir(this.p(dir));
@@ -140,12 +147,12 @@ export class Journal implements Store {
       await fsp.rm(tmp, { force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e);
     }
     try {
-      await fsp.link(tmp, final); // the commit point: atomic, and refuses to replace an existing commit
-      await this.opts.fault?.('after-publish', meta.op); await syncDir(dir);
+      await patiently(() => fsp.link(tmp, final)); // the commit point: atomic, and refuses to replace an existing commit
+      await this.opts.fault?.('after-publish', meta.op); await syncDir(dir, final);
     } catch (e) {
       const landed = await fsp.readFile(final, 'utf8').then((x) => x === raw, () => false);
       if (!landed) { await fsp.rm(tmp, { force: true }).catch(() => undefined); throw new StorageError(`The data could not be saved: ${reason(e)}`, false, e); }
-      try { await syncDir(dir); } catch (e2) { this.halted = `The disk reported an error while saving commit ${seq}. Restart the server so it can check what was written.`; throw new StorageError(this.halted, true, e2); }
+      try { await syncDir(dir, final); } catch (e2) { this.halted = `The disk reported an error while saving commit ${seq}. Restart the server so it can check what was written.`; throw new StorageError(this.halted, true, e2); }
     }
     await fsp.rm(tmp, { force: true }).catch(() => undefined);
     this.seq = seq; this.lastChecksum = raw.slice(0, 64); for (const x of payloads) this.batches.add(x.path.split('/')[1]!); landed(seq);
@@ -172,7 +179,7 @@ export class Journal implements Store {
         await writeNew(path.join(tmp, file), body); files.push({ table: t.name, path: file, bytes: body.length, sha256: sha256(body), count: part.length }); await this.breathe();
       }
       const body = JSON.stringify({ schemaVersion: this.opts.schemaVersion, seq, at: new Date().toISOString(), batches, files }); await writeNew(path.join(tmp, 'manifest.json'), `${sha256(body)}\n${body}`); await syncDir(tmp);
-      await fsp.rename(tmp, this.p('snapshots', name)); await syncDir(this.p('snapshots')); this.snapshotSeq = seq;
+      await patiently(() => fsp.rename(tmp, this.p('snapshots', name))); await syncDir(this.p('snapshots'), this.p('snapshots', name, 'manifest.json')); this.snapshotSeq = seq;
       for (const old of (await this.snapshots()).slice(this.opts.keepSnapshots)) await fsp.rm(this.p('snapshots', pad(old, 12)), { recursive: true, force: true });
     })();
     try { await this.snapshotting; } finally { this.snapshotting = null; }
@@ -200,7 +207,7 @@ export class Journal implements Store {
   async *files(): AsyncGenerator<{ path: string; body: Buffer; checksum?: string }> {
     const last = this.seq; const at = async (p: string) => ({ path: p, body: await fsp.readFile(this.p(p)) });
     for (let s = 1; s <= last; s++) { const { envelope, checksum } = await this.read(s); yield { ...(await at(commitPath(s))), checksum }; for (const x of envelope.payloads) yield await at(x.path); }
-    for (const f of await fsp.readdir(this.p('private-media')).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; })) yield await at(path.join('private-media', f));
+    for (const f of await fsp.readdir(this.p('private-media')).catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return [] as string[]; throw e; })) yield await at(path.posix.join('private-media', f));
   }
   freeBytes(): number { const s = fs.statfsSync(this.dir); return Number(s.bavail) * Number(s.bsize); }
 }

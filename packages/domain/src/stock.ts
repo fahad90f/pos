@@ -17,6 +17,12 @@ export const balanceOf = (tx: Tx, variantId: string, locationId: string) => tx.g
 /** Weighted-average cost of issuing `q` units. The last unit takes whatever value is left, so nothing is stranded. */
 export const issueValue = (b: { q: number; v: number }, q: number) => (q === b.q ? b.v : mulDiv(b.v, q, b.q));
 
+/**
+ * The value that goes with a quantity: none for nothing, and never the opposite sign. Stock can only be below zero after two copies of the
+ * shop were joined, when the same last piece was sold on both. What is then left over is taken out with a movement of its own.
+ */
+export const settledValue = (q: number, v: number) => (q === 0 || (v !== 0 && v > 0 !== q > 0) ? 0 : v);
+
 export interface PostInput {
   variantId: string; locationId: string; state?: StockState; qty: number; valueMinor?: number;
   type: Rec<'movements'>['type']; docType: string; docId: string; docNo: string; lineId?: string | null; reason?: string; serials?: string[]; lotId?: string;
@@ -29,16 +35,18 @@ export function postStock(tx: Tx, i: PostInput): number {
   const bucket = bal[state];
   if (i.qty < 0 && bucket.q + i.qty < 0) {
     const v = tx.get('variants', i.variantId)!;
-    throw conflict('INSUFFICIENT_STOCK', `${v.sku}: only ${bucket.q} ${state} available, ${-i.qty} requested.`, { variantId: i.variantId, sku: v.sku, available: bucket.q, requested: -i.qty });
+    throw conflict('INSUFFICIENT_STOCK', `${v.sku}: only ${Math.max(0, bucket.q)} ${state} available, ${-i.qty} requested.`, { variantId: i.variantId, sku: v.sku, available: Math.max(0, bucket.q), requested: -i.qty });
   }
   const value = i.qty > 0 ? (i.valueMinor ?? 0) : (i.valueMinor ?? issueValue(bucket, -i.qty));
-  const next = { q: bucket.q + i.qty, v: bucket.v + (i.qty > 0 ? value : -value) };
-  if (next.v < 0 || (next.q === 0 && next.v !== 0)) throw new Error(`stock value would not reconcile for ${bal.id}`);
+  const got = { q: bucket.q + i.qty, v: bucket.v + (i.qty > 0 ? value : -value) }; const next = { q: got.q, v: settledValue(got.q, got.v) };
+  // Only a bucket that was below zero can have something left over. Anywhere else it would be a mistake in this program.
+  if (next.v !== got.v && bucket.q >= 0 && bucket.v >= 0) throw new Error(`stock value would not reconcile for ${bal.id}`);
   tx.put('balances', { ...bal, [state]: next, stockVersion: bal.stockVersion + 1, version: bal.version + 1, updatedAt: tx.stamp.at });
   tx.put('movements', {
     id: newId('mv'), variantId: i.variantId, locationId: i.locationId, state, qty: i.qty, valueMinor: i.qty > 0 ? value : -value, type: i.type, docType: i.docType, docId: i.docId, docNo: i.docNo,
     lineId: i.lineId ?? null, reason: i.reason ?? '', ...(i.serials?.length ? { serials: i.serials } : {}), ...(i.lotId ? { lotId: i.lotId } : {}), ...tx.posted(),
   });
+  if (next.v !== got.v) tx.put('movements', { id: newId('mv'), variantId: i.variantId, locationId: i.locationId, state, qty: 0, valueMinor: next.v - got.v, type: 'ADJUST', docType: i.docType, docId: i.docId, docNo: i.docNo, lineId: null, reason: 'Value put right after stock was below zero', ...tx.posted() });
   return value;
 }
 

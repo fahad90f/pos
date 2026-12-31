@@ -2,11 +2,12 @@ import { AppError, conflict, invalid, type ApprovalUseRec, type Rec, type ShiftR
 import type { View } from './state.ts';
 import { newId, type Tx } from './tx.ts';
 import { onlineInShift, onlineTotals } from './online.ts';
-import { postDrawer, requireOpenShift } from './selling.ts';
+import { postDrawer, requireHere, requireOpenShift } from './selling.ts';
 
 export function openShift(tx: Tx, registerId: string, openingMinor: number, countLines: ShiftRec['countLines']): ShiftRec {
   const reg = tx.must('registers', registerId, 'Register');
   if (!reg.active) throw conflict('REGISTER_INACTIVE', 'This register is switched off.');
+  requireHere(tx, registerId);
   const open = tx.state.openShiftByRegister.get(registerId);
   if (open) throw conflict('SHIFT_ALREADY_OPEN', `${reg.name} already has an open shift run by ${tx.get('shifts', open)!.operatorName}.`, { shiftId: open });
   const number = tx.docNumber('SHF');
@@ -33,7 +34,7 @@ export function moveCash(tx: Tx, shiftId: string, type: 'PAID_IN' | 'PAID_OUT' |
   postDrawer(tx, shiftId, type, type === 'PAID_IN' ? amountMinor : -amountMinor, null, s.number, reason);
   tx.audit(`drawer.${type.toLowerCase()}`, shiftId, s.number, { amountMinor, reason });
 }
-const mayRun = (tx: Tx, s: ShiftRec, any: boolean) => { if (!any && s.operatorId !== tx.actor.id) throw new AppError(403, 'FORBIDDEN', 'You can only close your own shift.'); };
+const mayRun = (tx: Tx, s: ShiftRec, any: boolean) => { requireHere(tx, s.registerId); if (!any && s.operatorId !== tx.actor.id) throw new AppError(403, 'FORBIDDEN', 'You can only close your own shift.'); };
 /** Blind count: the operator submits a count first and only then sees what was expected. */
 export function countShift(tx: Tx, id: string, countLines: ShiftRec['countLines'], countedMinor: number, any: boolean): ShiftRec {
   const s = tx.must('shifts', id, 'Shift'); mayRun(tx, s, any);
@@ -65,7 +66,7 @@ export function closeShift(tx: Tx, id: string, note: string, approvals: Approval
 export function handover(tx: Tx, id: string, approvals: ApprovalUseRec[], any: boolean): ShiftRec {
   const s = tx.must('shifts', id, 'Shift');
   if (s.status === 'CLOSED') throw conflict('SHIFT_CLOSED', 'This shift is closed.');
-  if (s.operatorId === tx.actor.id) return s;
+  requireHere(tx, s.registerId); if (s.operatorId === tx.actor.id) return s;
   if (!any && !approvals.some((a) => a.action === 'HANDOVER')) throw new AppError(403, 'APPROVAL_REQUIRED', `${s.operatorName} or an admin must approve the handover.`, { details: { needs: [{ action: 'HANDOVER', text: 'Drawer handover' }] } });
   tx.audit('shift.handover', id, s.number, { from: s.operatorName, to: tx.actor.name });
   return tx.update('shifts', s, { operatorId: tx.actor.id, operatorName: tx.actor.name, approvals: [...s.approvals, ...approvals] });

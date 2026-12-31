@@ -222,17 +222,27 @@ export const Audit = z.object({
 export const Counter = z.object({ id, value: nonNeg });
 export const Idempotency = z.object({ id, digest: z.string(), userId: z.string(), op: z.string(), at: iso, result: z.unknown() });
 
+/** A place in a PC's own list of entries: every entry up to `seq`, and `part` changes of the one after it. `sum` is the checksum of entry `seq`. */
+export const Place = z.object({ seq: nonNeg, part: nonNeg, sum: z.string().max(64) });
+/** A PC that keeps its own copy of this shop, sells without internet and sends what it recorded. It proves who it is with a key, of which only a digest is kept here. */
+export const Device = z.object({ id, name: text(60), code: z.string().regex(/^W\d{1,4}$/), keyHash: z.string(), registerId: id, active: z.boolean(), /** What it has sent so far. */ taken: Place, sentAt: iso.nullable(), seenAt: iso, app: text(40), ...mutable });
+/** Kept only on such a PC: which shop it belongs to, and how far the two copies agree. The key itself is never in here. */
+export const Link = z.object({ id: z.literal('link'), site: text(300), deviceId: id, code: z.string().regex(/^W\d{1,4}$/), name: text(60), registerId: id, /** The last entry of the shop that is known here, with its checksum. */ seq: nonNeg, sum: z.string().max(64), taken: Place, at: iso });
+
 export const TABLES = {
   settings: Settings, locations: Location, registers: Register, users: User, sessions: Session, categories: Category, brands: Brand, attributes: Attribute,
   products: Product, variants: Variant, promotions: Promotion, balances: Balance, movements: Movement, serials: Serial, lots: Lot, sales: Sale, returns: Return, exchanges: Exchange,
   prints: PrintLog, holds: Hold, shifts: Shift, drawer: DrawerEntry, expenses: Expense, customers: Customer, receivables: ReceivableEntry, suppliers: Supplier, purchaseOrders: PurchaseOrder,
   goodsReceipts: GoodsReceipt, supplierReturns: SupplierReturn, transfers: Transfer, counts: StockCount, imports: ImportBatch, importUndo: ImportUndo, importMappings: ImportMapping,
-  media: Media, audit: Audit, counters: Counter, idempotency: Idempotency,
+  media: Media, audit: Audit, counters: Counter, idempotency: Idempotency, devices: Device, link: Link,
 } as const;
 export type TableName = keyof typeof TABLES;
 export type Rec<T extends TableName> = z.infer<(typeof TABLES)[T]>;
 /** Records that can never be changed or removed once written. */
 export const APPEND_ONLY: ReadonlySet<TableName> = new Set<TableName>(['movements', 'sales', 'returns', 'exchanges', 'prints', 'drawer', 'expenses', 'receivables', 'goodsReceipts', 'supplierReturns', 'audit', 'idempotency', 'media']);
+
+/** Records that belong to one copy of the shop alone and are never sent to another: who is signed in, running numbers, request keys, and the link itself. */
+export const OWN_TABLES: ReadonlySet<TableName> = new Set<TableName>(['sessions', 'counters', 'idempotency', 'devices', 'link']);
 
 export type SettingsRec = Rec<'settings'>;
 export type UserRec = Rec<'users'>;
@@ -247,6 +257,9 @@ export type OnlinePartRec = z.infer<typeof OnlinePart>;
 export type ReturnRec = Rec<'returns'>;
 export type ReceivableRec = Rec<'receivables'>;
 export type ShiftRec = Rec<'shifts'>;
+export type DeviceRec = Rec<'devices'>;
+export type LinkRec = Rec<'link'>;
+export type PlaceRec = z.infer<typeof Place>;
 export type StockState = (typeof STOCK_STATES)[number];
 export type CartInput = z.input<typeof Cart>;
 export type CartRec = z.infer<typeof Cart>;

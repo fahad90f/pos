@@ -2,7 +2,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import { RecoveryIncident, StorageError, sha256 } from './files.ts';
-import { commitPath, seal, unseal, type Applier, type Change, type CommitMeta, type Envelope, type JournalOptions, type Landed, type PayloadRef, type Store } from './journal.ts';
+import { commitPath, seal, unseal, type Applier, type Change, type CommitMeta, type Entry, type Envelope, type JournalOptions, type Landed, type PayloadRef, type Store } from './journal.ts';
 import { DatabaseError, type Libsql, type Rows, type Stmt } from './libsql.ts';
 
 const pack = promisify(gzip); const unpack = promisify(gunzip);
@@ -78,6 +78,13 @@ export class DatabaseJournal implements Store {
       if (this.seq >= max) return;
     }
   }
+  async *since(after: number, to: number): AsyncGenerator<Entry> {
+    for (let from = after; from < to; ) {
+      const [r] = await this.sql([`SELECT seq, checksum, body FROM (SELECT seq, checksum, body, sum(length(body)) OVER (ORDER BY seq) AS total FROM pos_commits WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ${PAGE}) WHERE total < ${PAGE_CHARS} OR seq = ? + 1 ORDER BY seq`, from, to, from]); if (!r!.rows.length) return;
+      for (const [s, sum, body] of r!.rows) { const e = this.check(Number(s), String(sum), String(body)); from = e.seq; yield { seq: e.seq, checksum: String(sum), op: e.op, changes: await this.changesOf(e) }; }
+    }
+  }
+  async checksumAt(seq: number) { if (seq === this.seq && seq) return this.lastChecksum; const row = (await this.sql(['SELECT checksum FROM pos_commits WHERE seq = ?', seq]))[0]!.rows[0]; return row ? String(row[0]) : null; }
   async read(seq: number) {
     const row = (await this.sql(['SELECT checksum, body FROM pos_commits WHERE seq = ?', seq]))[0]!.rows[0]; if (!row) throw new RecoveryIncident(`Commit ${seq} is missing.`, `${this.prefix}commits, row ${seq}`, FIX);
     return { envelope: this.check(seq, String(row[0]), String(row[1])), checksum: String(row[0]) };

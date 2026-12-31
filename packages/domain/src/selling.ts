@@ -3,12 +3,23 @@ import { AppError, conflict, invalid, mulDiv, type ApprovalUseRec, type CartRec,
 import { allowCredit, creditBalance, customerNow, khataNoOf, khataOf, khataParts, postReceivable } from './credit.ts';
 import { priceCart } from './pricing.ts';
 import { postStock, productOf, serialId, takeLots, takeSerials } from './stock.ts';
+import type { View } from './state.ts';
 import { newId, type Tx } from './tx.ts';
 import { daysBetween } from './time.ts';
 
+/**
+ * A drawer is run in one place. A linked PC has a register of its own, which the website leaves alone, and the PC leaves the others alone.
+ * Otherwise the same cash could be counted twice while the two cannot see each other. Returns why a register cannot be used here, or null.
+ */
+export function elsewhere(view: View, registerId: string): string | null {
+  const l = view.state.get('link', 'link'); if (l) return l.registerId === registerId ? null : `${view.get('registers', registerId)?.name ?? 'This register'} is used in the shop, not on this PC.`;
+  for (const d of view.state.all('devices')) if (d.active && d.registerId === registerId) return `This register belongs to the Windows PC ${d.name}. Use it there.`; return null;
+}
+export function requireHere(tx: Tx, registerId: string) { const why = elsewhere(tx, registerId); if (why) throw conflict('USED_ELSEWHERE', why); }
 export function requireOpenShift(tx: Tx, shiftId: string, registerId?: string): Rec<'shifts'> {
   const s = tx.get('shifts', shiftId);
   if (!s || (registerId && s.registerId !== registerId)) throw conflict('NO_OPEN_SHIFT', 'Open a shift on this register first.');
+  requireHere(tx, s.registerId);
   if (s.status !== 'OPEN') throw conflict('SHIFT_CLOSED', s.status === 'COUNTING' ? 'This drawer is being counted. Finish or cancel the count first.' : 'This shift is closed. Open a new shift to continue.');
   if (s.operatorId !== tx.actor.id) throw conflict('SHIFT_OTHER_OPERATOR', `${s.operatorName} is running this drawer. Take it over first.`);
   return s;

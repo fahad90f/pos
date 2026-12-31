@@ -12,6 +12,7 @@ export * from './generate.ts';
 export * from './importer.ts';
 export * from './operations.ts';
 export * from './defaults.ts';
+export * from './merge.ts';
 export * from './reports.ts';
 export * from './words.ts';
 export * from './pace.ts';
