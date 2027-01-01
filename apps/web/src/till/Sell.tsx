@@ -1,6 +1,6 @@
 import { toneColor, type CatalogCard, type Page, type VariantBrief } from '@pos/contracts';
 import { ArrowLeft, Barcode, Search, ShoppingCart, Star, Tag, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError, api, qs } from '../lib/api.ts';
 import { cash, plural, priceRange, qty } from '../lib/format.ts';
@@ -58,7 +58,9 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
   /** Searching looks through everything, so a group stays closed while there are words. */ const inside = q ? '' : group;
   const results = useGet<Page<CatalogCard>>(`/catalog/search${qs({ q, page, ...(inside ? { group: inside } : {}), pageSize: 24, ...(filter === 'fav' ? { favorites: true } : { categoryId: filter }) })}`, ['products', 'variants', 'balances']);
   useEffect(() => setPage(1), [q, filter, group]);
-  const openGroup = (name: string) => { setGroup(name); setTimeout(() => grid.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }), 0); if (grid.current) grid.current.scrollTop = 0; };
+  /** Opening a group takes the pressed box off the screen. The first button there gets the focus as soon as there is one, unless somebody went elsewhere meanwhile. */
+  const refocus = useRef(false); useLayoutEffect(() => { const box = grid.current; if (!refocus.current || !box) return; const at = document.activeElement; if (at && at !== document.body && !box.contains(at)) { refocus.current = false; return; } const first = box.querySelector<HTMLElement>('button'); if (first) { refocus.current = false; first.focus({ preventScroll: true }); } });
+  const openGroup = (name: string) => { refocus.current = true; setGroup(name); if (grid.current) grid.current.scrollTop = 0; };
   const choose = (c: CatalogCard) => { if (c.group) openGroup(c.name); else if (c.only) put(c.only); else setFamily(c); };
   /** Words that did not match the product itself narrow the picker straight away. */
   const familyWords = useMemo(() => { if (!family) return ''; const own = `${family.code} ${family.name} ${family.brand} ${family.category}`.toLowerCase(); return family.matched < family.variants ? q.split(/\s+/).filter((w) => !own.includes(w.toLowerCase())).join(' ') : ''; }, [family, q]);

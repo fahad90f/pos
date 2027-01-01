@@ -109,6 +109,7 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 ## People
 
 - **Staff**: each person gets their own account and registers. Switching an account off signs that person out at once. The last admin cannot be switched off.
+- **Add a till login** (on the Staff page) makes an account that opens the till and nothing else: it sells, holds carts, reprints receipts, uses khata and runs its own shift. It cannot open the back office, see costs, profit, reports, staff or settings, exchange a Windows PC with the website, or open the folder with the records from the program's menu.
 - **Your own account** (your name at the bottom left): change the password, set a quick PIN for unlocking, and turn on **two-step sign-in**. Keep the recovery codes on paper.
 - **Customers**: merge duplicates, or remove personal details on request. Receipts stay.
 
@@ -127,7 +128,7 @@ The exact meaning of each figure is in the [data dictionary](DATA-DICTIONARY.md#
 Install the program on a PC to sell without internet; [WINDOWS.md](WINDOWS.md) explains how. In **Windows PCs**:
 
 - **Connect a PC** makes the code that the program asks for.
-- In the program, **When this PC talks to the website** is *Only when I ask it to* at first: the PC works offline, and its sales reach the website when you press **Exchange with the website once**. *By itself* does this whenever there is internet.
+- In the program, **When this PC talks to the website** is *Only when I ask it to* at first: the PC works offline, and its sales reach the website when an admin presses **Exchange with the website once**. *By itself* does this whenever there is internet.
 - On the website, the list shows when each PC was last connected and when it last sent something.
 - **Please check** lists what both sides did before they exchanged and needs a decision, such as a last piece that was sold twice.
 - **Disconnect** a PC at once when it is lost or sold.

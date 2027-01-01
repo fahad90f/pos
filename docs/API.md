@@ -62,7 +62,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "IDEMPOTENCY_REUSE",
   "message": "This request key was already used for something else.",
-  "requestId": "2649eab4-6cec-4162-a3a4-3b1f04d287f1"
+  "requestId": "7d226f08-2d99-4517-a0ed-2329d556317b"
 }
 ```
 
@@ -72,7 +72,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "VALIDATION",
   "message": "Enter 0 or more.",
-  "requestId": "d219741a-5513-4e72-817d-9cf93717fed5",
+  "requestId": "67d177e9-23fa-4cb7-bef2-abc746d91af1",
   "fields": [
     {
       "path": "openingMinor",
@@ -88,7 +88,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "SIGNED_OUT",
   "message": "Sign in to continue.",
-  "requestId": "a9baba98-f457-451a-8cb6-99b8c861463f"
+  "requestId": "ebd4332c-87b5-449e-b295-1bd0627fa170"
 }
 ```
 
@@ -98,7 +98,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "FORBIDDEN",
   "message": "You do not have permission to do this.",
-  "requestId": "e4f35308-d4c7-43c5-95a0-c10623d60aba"
+  "requestId": "c9b83571-f8a8-4b64-ab57-c23a1941e1fa"
 }
 ```
 
@@ -108,9 +108,9 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 {
   "code": "STALE",
   "message": "TEE-BLK-M was changed by someone else. Reload to see the latest version.",
-  "requestId": "fe621878-b87b-4e8c-bd35-f0ed100a9fbd",
+  "requestId": "200ed363-661b-4c7d-9f5c-7fc88664e41d",
   "details": {
-    "variantId": "v_myd1vqizf7njfdmc3w46",
+    "variantId": "v_myd2lxr9nmr10vvj506b",
     "version": 1
   }
 }
@@ -338,7 +338,7 @@ Every error is `{ code, message, requestId, fields?, details? }`. Programs shoul
 | --- | --- | --- |
 | `POST /link/connect` | First run of the Windows program: copy the shop of a website to this PC | public |
 | `GET /link` | How this PC stands with the website, or null when it works on its own | signed-in |
-| `POST /link/now` | Exchange with the website now | signed-in |
+| `POST /link/now` | Exchange with the website now | settings |
 | `POST /link/auto` | Choose whether this PC exchanges with the website by itself, or only when asked to | settings |
 | `POST /link/leave` | Disconnect this PC from the website, put its copy aside and start again empty (Password) | settings |
 

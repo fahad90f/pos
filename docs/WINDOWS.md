@@ -6,7 +6,7 @@ It needs Windows 10 or 11 (64-bit) and about 500 MB of free disk space.
 
 ## Install
 
-1. Download [Retail-POS-Setup-1.1.0.exe](https://github.com/fahad90f/pos/raw/claude/dreamy-johnson-1986ue/downloads/Retail-POS-Setup-1.1.0.exe) (123 MB) and open it on the PC. It installs for the person signed in to Windows and needs no administrator.
+1. Download [Retail-POS-Setup-1.1.1.exe](https://github.com/fahad90f/pos/raw/claude/dreamy-johnson-1986ue/downloads/Retail-POS-Setup-1.1.1.exe) (123 MB) and open it on the PC. It installs for the person signed in to Windows and needs no administrator.
 2. Windows may show a blue window, *Windows protected your PC*, because the program is not signed with a paid certificate. Choose **More info**, then **Run anyway**. Do this only with a file you got from your own source.
 3. The program opens, and there is an icon on the desktop.
 
@@ -25,7 +25,7 @@ Nothing is different from the website. The sign at the top of the till says **Wo
 
 ### Bring the PC and the website together
 
-Press the sign, or open **Windows PCs** in the back office, then **Exchange with the website once**. The PC sends what was done on it and fetches what is new on the website, such as new products and prices. Then it is on its own again. Do this whenever you like: every evening, once a week, or never.
+Sign in as an admin. Press the sign, or open **Windows PCs** in the back office, then **Exchange with the website once**. The PC sends what was done on it and fetches what is new on the website, such as new products and prices. Then it is on its own again. Do this whenever you like: every evening, once a week, or never.
 
 Until then:
 
@@ -68,7 +68,7 @@ A shift belongs to where it was opened. Count and close the PC's drawer on the P
 - **Clock**: the program warns when the PC's clock is more than five minutes off. Receipts use it.
 - **Updates**: open the newer installer. The records stay. After an update from version 1.0.0 the PC works on its own; the first exchange you ask for fetches the whole shop once more. When the website was updated and the sign says that the program is older, install the newest one.
 - **Removing the program** in the Windows settings leaves the records on the PC.
-- **Where the records are**: in the program, press `Alt`, then **Program**, **Open the folder with my records**. That is `%LOCALAPPDATA%\Retail POS`, with a `program.log` for problems.
+- **Where the records are**: in the program, press `Alt`, then **Program**, **Open the folder with my records**. Only an admin who is signed in can open it there. That is `%LOCALAPPDATA%\Retail POS`, with a `program.log` for problems.
 
 ## Build it
 

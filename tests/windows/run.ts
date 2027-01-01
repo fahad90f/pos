@@ -21,7 +21,7 @@ const PORT = 47990; const out = fs.openSync(path.join(OUT, 'program.txt'), 'w');
 // The program is started like a person starts it, and looked at through the debugging port of its window.
 const NET: string[] = [];
 const launch = async () => {
-  NET.push(path.join(home, `net-${NET.length + 1}.json`)); proc = spawn(exe, [...SAFE, `--remote-debugging-port=${PORT}`, `--log-net-log=${NET.at(-1)}`], { env, stdio: ['ignore', out, out] }); ended = new Promise((ok) => proc!.once('exit', ok));
+  NET.push(path.join(home, `net-${NET.length + 1}.json`)); proc = spawn(exe, [...SAFE, `--remote-debugging-port=${PORT}`, `--inspect=${PORT + 1}`, `--log-net-log=${NET.at(-1)}`], { env, stdio: ['ignore', out, out] }); ended = new Promise((ok) => proc!.once('exit', ok));
   for (const end = Date.now() + 45_000; ; ) { try { prog = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { timeout: 4000 }); p = prog.contexts()[0]?.pages().find((x: any) => x.url().startsWith('http')); if (p) break; await prog.close(); } catch { /* not open yet */ } if (Date.now() > end) throw new Error('The window did not open.'); await new Promise((ok) => setTimeout(ok, 300)); } p.setDefaultTimeout(15_000);
 };
 /** Closes the window, which ends the program. */
@@ -30,6 +30,12 @@ const check = async (name: string, work: () => Promise<string | void>) => { cons
 const btn = (n: string | RegExp) => p.getByRole('button', { name: n, exact: typeof n === 'string' }).first(); const shot = (n: string) => p.screenshot({ path: path.join(OUT, `program-${n}.png`) }).catch(() => 0);
 const signIn = async () => { await p.getByLabel('Username').fill('owner'); await p.getByLabel('Password').fill(PASSWORD); await btn('Sign in').click(); };
 const sell = async (code: string) => { await p.getByTestId('scan').focus(); await p.keyboard.type(code); await p.keyboard.press('Enter'); await p.waitForFunction(() => /[1-9]/.test(document.querySelector('[data-testid=cart-total]')?.textContent ?? '')); await p.keyboard.press('F9'); await btn(/Complete sale/).click(); await p.getByTestId('finished').waitFor(); };
+/** Presses an entry of the program's own menu, which no page can reach. */
+const press = async (label: string) => {
+  const [t] = await (await fetch(`http://127.0.0.1:${PORT + 1}/json`)).json() as { webSocketDebuggerUrl: string }[]; const ws = new WebSocket(t!.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  const got = new Promise<any>((ok) => { ws.onmessage = (e) => ok(JSON.parse(String(e.data))); }); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { returnByValue: true, expression: `(() => { const i = process.mainModule.require('electron').Menu.getApplicationMenu().items.flatMap((m) => m.submenu.items).find((m) => m.label === ${JSON.stringify(label)}); i.click(); return i.label; })()` } }));
+  same((await got).result?.result?.value, label, 'the entry of the menu'); ws.close();
+};
 const inside = () => new Client(`http://127.0.0.1:${settings().port}`);
 
 await check('starts and asks how to begin', async () => { const t = performance.now(); await launch(); await p.getByText('Connect to my online shop').waitFor({ timeout: 40_000 }); await shot('welcome'); return `ready after ${Math.round(performance.now() - t)} ms`; });
@@ -46,6 +52,11 @@ await check('works on its own when told to, also after it was closed', async () 
 await check('a second start brings the first window forward', async () => { const before = log().length; const second = spawn(exe, SAFE, { env, stdio: ['ignore', out, out] }); const code = await new Promise((ok) => { second.on('exit', ok); setTimeout(() => ok('still running'), 15_000); }); same(code, 0, 'how the second start ended'); must(!log().slice(before).includes('Listening'), 'a second server was started'); });
 await check('starts over with an empty shop and keeps the old one', async () => { const c = inside(); await c.login('owner'); await c.ok(c.post('/link/leave', { anyway: true })); await p.getByText('Connect to my online shop').waitFor({ timeout: 40_000 }); must(fs.readdirSync(home).some((f) => f.startsWith('shop-before-')), 'the old shop was not kept'); same([settings().key, settings().plain], [undefined, undefined], 'the key'); same((await owner.ok(owner.get('/devices'))).devices[0].active, false, 'the PC on the website'); });
 await check('sets up a shop that lives only on this PC', async () => { await p.getByText('Use only on this PC').click(); for (const [k, v] of [['Store name', 'Corner Shop'], ['Your name', 'Asif'], ['Username', 'asif'], ['Password', PASSWORD], ['Password again', PASSWORD]] as const) await p.getByLabel(k, { exact: true }).fill(v); await p.getByLabel('Sales tax').selectOption('NONE'); await btn('Create store').click(); await p.getByRole('link', { name: 'Windows PCs' }).click(); await p.getByText('This shop lives only on this PC').waitFor(); await shot('alone'); });
+await check('a till login opens the till and nothing else', async () => {
+  const { origin } = new URL(p.url()); await p.goto(`${origin}/admin/staff`); await btn('Add a till login').click(); await p.getByLabel('Name', { exact: true }).fill('Counter'); await p.getByLabel('Username').fill('counter'); await p.getByLabel('First password').fill(PASSWORD); await btn('Create till login').click(); await p.getByText('Till login created').waitFor(); const c = inside(); await c.login('asif'); await c.ok(c.post('/auth/logout')); await p.evaluate(async () => { const me = await (await fetch('/api/v1/auth/me')).json(); await fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'x-csrf-token': me.csrf } }); });
+  await p.goto(origin); await p.getByText('Open the till').click(); await p.getByLabel('Username').fill('counter'); await p.getByLabel('Password').fill(PASSWORD); await btn('Sign in').click(); await p.getByText('Open a shift').or(p.getByText('Choose a register')).first().waitFor(); await shot('till-login'); await p.goto(`${origin}/admin`); await p.getByText('This area is for admins').waitFor();
+  await press('Open the folder with my records'); await until(async () => log().includes('The folder with the records was refused'), true, 'the folder was refused', 5000);
+});
 await check('ends when its window is closed', async () => { same(await close(), 0, 'how the program ended'); });
 // The browser inside writes down every address that it, the pages and the exchange ask for. Nobody but this PC and the shop's website may be among them.
 await check('asked nobody but the shop in all that time', async () => {

@@ -87,8 +87,14 @@ function open() {
   win.webContents.on('render-process-gone', () => { if (!leaving) win?.webContents.reload(); });
   return win.loadURL(base);
 }
+/** The folder holds the whole shop, so it opens only for an admin who is signed in here. A till login gets no way around the till. */
+async function openRecords() {
+  let me = null; try { const jar = await session.defaultSession.cookies.get({ url: base }); const r = await fetch(`${base}/api/v1/auth/me`, { headers: { cookie: jar.map((c) => `${c.name}=${c.value}`).join('; ') } }); if (r.ok) me = await r.json(); } catch { /* told below */ }
+  if (me?.user?.role === 'ADMIN' && !me.locked) return void shell.openPath(HOME); note('The folder with the records was refused: no admin is signed in.');
+  await dialog.showMessageBox(win, { type: 'info', title: NAME, message: 'Only an admin can open this folder.', detail: 'It holds the whole shop. Sign in as an admin and try again.', buttons: ['OK'] });
+}
 const menu = () => Menu.buildFromTemplate([
-  { label: 'Program', submenu: [{ label: 'Open the folder with my records', click: () => void shell.openPath(HOME) }, { type: 'separator' }, { label: `Version ${app.getVersion()}`, enabled: false }, { type: 'separator' }, { role: 'quit', label: 'Close the program' }] },
+  { label: 'Program', submenu: [{ label: 'Open the folder with my records', click: () => void openRecords() }, { type: 'separator' }, { label: `Version ${app.getVersion()}`, enabled: false }, { type: 'separator' }, { role: 'quit', label: 'Close the program' }] },
   { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
   { label: 'View', submenu: [{ role: 'reload', label: 'Load the page again' }, { type: 'separator' }, { role: 'zoomIn', label: 'Larger' }, { role: 'zoomOut', label: 'Smaller' }, { role: 'resetZoom', label: 'Normal size' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Full screen' }] },
 ]);

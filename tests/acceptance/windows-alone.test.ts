@@ -5,7 +5,7 @@ import { SYSTEM } from '@pos/domain';
 import { App } from '../../apps/api/src/app.ts';
 import type { Config } from '../../apps/api/src/config.ts';
 import { Pc, Wire, differences, readStore, settled } from '../support/pair.ts';
-import { Server, uid, type Client } from '../support/server.ts';
+import { PASSWORD, Server, uid, type Client } from '../support/server.ts';
 
 /** A PC that took its copy of the shop and then works on its own: nothing goes to the website or comes from it until somebody asks. */
 const FILE = 'product_code,product_name,sku,price,cost,opening_qty\nBOX,Box,BOX,100,40,50\nCUP,Cup,CUP,50,20,300';
@@ -43,5 +43,11 @@ describe('A PC that works on its own', () => {
     await pc.stop(); const app = new App({ dataDir: pc.dir, database: null, testMode: false, fault: null, minFreeMb: 0 } as Config, () => undefined); await app.open();
     await app.mutate({ op: 'sync.take', actor: SYSTEM, requestId: '' }, (tx) => { tx.taking = true; const { group: _g, tone: _t, ...p } = tx.state.get('products', card.id)!; tx.take('products', card.id, p); const { auto: _a, shape: _s, ...l } = tx.state.get('link', 'link')!; tx.put('link', l); }); await app.close(); expect((await readStore(pc)).get('products', card.id)!.group).toBeUndefined();
     wire.requests.length = 0; await pc.start(); till.base = pc.base; await rest(600); expect(await link()).toMatchObject({ auto: false, waiting: 1 }); expect(wire.requests).toEqual([]); await settled(till); expect((await readStore(pc)).get('products', card.id)).toMatchObject({ group: 'Kitchen', tone: 'mint' }); expect(await differences(site, pc)).toEqual([]);
+  });
+  it('a till login that was made on the PC sells there, cannot exchange or look behind the till, and works on the website after the next exchange', async () => {
+    const regs = (await till.ok(till.get('/locations'))).registers.map((r: any) => r.id); expect(regs).toHaveLength(2); await till.login('owner'); await till.ok(till.post('/users', { username: 'counter', name: 'Counter', role: 'CASHIER', registerIds: regs, locationIds: ['MAIN'], password: PASSWORD }));
+    const c = pc.client(); await c.login('counter'); wire.requests.length = 0; expect((await c.get('/registers/available')).body.map((r: any) => r.name)).toEqual(['Counter PC']); expect(c.me.user.role).toBe('CASHIER');
+    for (const r of [c.post('/link/now'), c.post('/link/auto', { on: true }), c.post('/link/leave', { anyway: true }), c.get('/users'), c.get('/reports/dashboard'), c.get('/backups'), c.get('/settings')]) expect((await r).status).toBe(403); expect(wire.requests).toEqual([]); expect(await c.ok(c.get('/link'))).toMatchObject({ auto: false });
+    expect((await site.client().post('/auth/login', { username: 'counter', password: PASSWORD })).status).toBe(401); await settled(till); expect(await differences(site, pc)).toEqual([]); const w = site.client(); await w.login('counter'); expect((await w.ok(w.get('/registers/available'))).map((r: any) => r.name)).toEqual(['Register 1']); expect((await w.get('/users')).status).toBe(403);
   });
 });

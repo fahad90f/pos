@@ -26,7 +26,7 @@ export function Landing() {
   const { me, state, error, reload } = useSession(); const s = useGet<{ needsSetup: boolean; storeName: string }>(state === 'ready' ? '/setup/status' : null);
   if (state === 'failed') return <Incident error={error!} retry={() => void reload()} />; if (state === 'loading' || (!s.data && !s.error)) return <Spinner />;
   if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (s.data!.needsSetup) return <Navigate to="/setup" replace />;
-  return <Sheet title={s.data!.storeName} sub="Choose where you work."><div className="grid gap-3"><Link className="btn btn-main min-h-16 text-lg" to={me ? '/cashier' : '/cashier/login'}>Open the till</Link><Link className="btn min-h-14" to={me ? '/admin' : '/admin/login'}>Back office</Link></div></Sheet>;
+  return <Sheet title={s.data!.storeName} sub="Choose where you work."><div className="grid gap-3"><Link className="btn btn-main min-h-16 text-lg" to={me ? '/cashier' : '/cashier/login'}>Open the till</Link>{me?.user.role !== 'CASHIER' && <Link className="btn min-h-14" to={me ? '/admin' : '/admin/login'}>Back office</Link>}</div></Sheet>;
 }
 export function Login({ admin }: { admin?: boolean }) {
   const { me, state, error: bad, reload, setMe } = useSession(); const nav = useNavigate(); const [params] = useSearchParams(); const [f, setF] = useState({ username: '', password: '', code: '' }); const [mfa, setMfa] = useState(false); const act = useAction();

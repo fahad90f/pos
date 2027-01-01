@@ -1,12 +1,12 @@
 # Test report
 
-1 January 2027, version 1.1.0.
+1 January 2027, version 1.1.1.
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **201 of 201 passed** in 20 files |
-| Browser, `npm run test:e2e` | **149 of 149 passed** |
-| The same with every store in a database | 188 of 188 and 149 of 149 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **202 of 202 passed** in 20 files |
+| Browser, `npm run test:e2e` | **154 of 154 passed** |
+| The same with every store in a database | 189 of 189 and 154 of 154 passed. 13 tests that damage files on a disk do not apply. |
 | Windows program | The installer and the PC's server were tried with Wine, the window only on Linux. **Never on a real Windows PC.** See [below](#windows-program) |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
@@ -32,7 +32,7 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 
 | ID | Subject | Result | Evidence |
 | --- | --- | --- | --- |
-| A01 | A cashier tries admin pages, cost and other locations | Pass | `security`: every admin address, more than 90, answers "forbidden". No cost, margin or supplier in what a cashier receives. |
+| A01 | A cashier tries admin pages, cost and other locations | Pass | `security`: every admin address, more than 90, answers "forbidden". No cost, margin or supplier in what a cashier receives. `till-login`: a login made with **Add a till login** on a Windows PC sells, and finds no way to the back office, the website or the records. |
 | A02 | An item without options, one with six | Pass | `catalog`: both found by code after a restart |
 | A03 | Navy L does not exist, Navy XL is sold out | Pass | `catalog`: told apart, neither can be sold. `items`: impossible choices cannot be picked. |
 | A04 | 10,000 combinations with an exclusion | Pass | `catalog`: 400 left out, 9,600 made, the second time 0 |
@@ -186,7 +186,7 @@ What the automatic tests cover for the database (`database`, 26 tests): answers 
 | The harder cases | `windows-hard`, 5 tests: a shop of 14,000 items copied while it keeps selling, one import of 6,000 items sent in parts with lost answers and a kill in between, two PCs and the website, an old copy put back on the PC or on the website | Pass |
 | The 18 tests and the 6 about working on its own, with the server of the PC as a Windows program | Node 24 for Windows under Wine, with the packages of the installer | Pass |
 | The installer | Under Wine: install, install again over it, remove. The records stay. Wine's stand-in for PowerShell had to be taken out, because it answers yes to every question. | Pass |
-| The whole program: window, connecting, selling, closing, starting again | `npm run test:windows`, 13 checks, with the program built for Linux. The browser inside the program writes down every address it asks for: only this PC and the shop's own website are among them. | Pass |
+| The whole program: window, connecting, selling, closing, starting again | `npm run test:windows`, 14 checks, with the program built for Linux. The browser inside the program writes down every address it asks for: only this PC and the shop's own website are among them. | Pass |
 | The window under Wine | It opens and its server starts, but Wine cannot carry the network connections of the browser inside, so its pages stay empty | Not tested |
 | The screens | `windows` in the browser checks, 9 checks | Pass |
 
