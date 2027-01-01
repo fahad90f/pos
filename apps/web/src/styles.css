@@ -72,6 +72,8 @@
   .grid-table tr:last-child td { border-bottom: 0; }
   .grid-table tfoot td { font-weight: 600; border-top: 1px solid var(--color-line); background: #f7f9f8; }
   .grid-table tbody tr.go:hover { background: #f4f8f6; cursor: pointer; }
+  .grid-table tbody tr.tinted td { border-bottom-color: rgb(0 0 0 / 0.12); }
+  .grid-table tbody tr.tinted:hover { filter: brightness(0.97); }
   .linkish { color: var(--color-accent); font-weight: 500; text-decoration: underline; text-decoration-color: #9fc7bd; text-underline-offset: 3px; }
   .linkish:hover { text-decoration-color: currentColor; }
 }

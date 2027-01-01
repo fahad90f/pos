@@ -24,7 +24,8 @@ export class Wire {
 /** A PC as the Windows program runs it. It keeps its store in files, whatever the website does. */
 export class Pc extends Server {
   wire: Wire; constructor(wire: Wire, env: Record<string, string> = {}) { const dir = tempDir('pc'); super(dir, { POS_DESKTOP: '1', POS_LINK_KEY_FILE: `${dir}.link`, POS_SYNC_SECONDS: '600', ...env }); this.wire = wire; }
-  async connect(owner: Client, name = 'Counter PC') { const { code } = await owner.ok(owner.post('/devices/pairing')); const c = this.client(); await c.ok(c.post('/link/connect', { site: this.wire.url, code, name })); await c.login('owner'); return c; }
+  /** The tests of the exchange let it happen by itself. A PC that nobody told to works on its own. */
+  async connect(owner: Client, name = 'Counter PC', auto = true) { const { code } = await owner.ok(owner.post('/devices/pairing')); const c = this.client(); await c.ok(c.post('/link/connect', { site: this.wire.url, code, name, auto })); await c.login('owner'); return c; }
 }
 /** Exchange until nothing is waiting. */
 export async function settled(c: Client): Promise<LinkStatus> { let s: LinkStatus = await c.ok(c.post('/link/now')); for (let i = 0; i < 20 && (s.waiting || s.phase !== 'ok'); i++) s = await c.ok(c.post('/link/now')); if (s.waiting || s.phase !== 'ok') throw new Error(`Not settled: ${JSON.stringify(s)}`); return s; }

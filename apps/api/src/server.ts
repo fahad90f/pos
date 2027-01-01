@@ -27,7 +27,7 @@ async function stop(signal: string) {
   if (stopping) return; stopping = true; log('info', 'Stopping', { signal }); setTimeout(() => { log('error', 'Stopped before all work finished'); process.exit(1); }, 25_000).unref();
   backups.stop(); await link.stop(); app.events.emit('shutdown'); const closing = fastify.close(); await app.close(); await Promise.race([closing, new Promise((r) => setTimeout(r, 3000))]); log('info', 'Stopped cleanly', { sequence: app.state.seq }); process.exit(0);
 }
-process.on('SIGTERM', () => void stop('SIGTERM')); process.on('SIGINT', () => void stop('SIGINT')); shell.on('stop', () => void stop('closed')); shell.on('wake', () => void link.now());
+process.on('SIGTERM', () => void stop('SIGTERM')); process.on('SIGINT', () => void stop('SIGINT')); shell.on('stop', () => void stop('closed')); shell.on('wake', () => { if (link.auto) void link.now(); });
 process.on('unhandledRejection', (e) => { log('error', 'Unhandled rejection', { message: (e as Error)?.message, stack: (e as Error)?.stack }); });
 process.on('uncaughtException', (e) => { log('error', 'Uncaught exception. The process will stop; committed work is safe', { message: e.message, stack: e.stack }); process.exit(1); });
 

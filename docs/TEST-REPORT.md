@@ -1,12 +1,12 @@
 # Test report
 
-31 December 2026, version 1.0.0.
+1 January 2027, version 1.1.0.
 
 | Check | Result |
 | --- | --- |
-| Server and rules, `npm test` | **187 of 187 passed** in 18 files |
-| Browser, `npm run test:e2e` | **138 of 138 passed** |
-| The same with every store in a database | 148 of 148 and 138 of 138 passed. 13 tests that damage files on a disk do not apply. |
+| Server and rules, `npm test` | **201 of 201 passed** in 20 files |
+| Browser, `npm run test:e2e` | **149 of 149 passed** |
+| The same with every store in a database | 188 of 188 and 149 of 149 passed. 13 tests that damage files on a disk do not apply. |
 | Windows program | The installer and the PC's server were tried with Wine, the window only on Linux. **Never on a real Windows PC.** See [below](#windows-program) |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |
@@ -58,6 +58,7 @@ Tests are in `tests/acceptance` (server) and `tests/e2e/parts` (browser).
 | A24 | Reports against ledgers | Pass, in part | `selling`, `stock`, `backup`, `khata`: cash, khata, sales paid partly on khata, refunds, split lines and expenses agree. Card payments and store credit do not apply. |
 | Added | Khata: limits, approval, payments, returns, merging, undoing | Pass | `khata` on the server and on screen. A payment never counts as a sale. |
 | Added | Khata: goods without the till, a second khata, products taken, editing and deleting | Pass | `khata-books` on the server, `khata` on screen. Stock, the drawer and the balance follow an edited or deleted entry, also after a restart and a merge. |
+| Added | Groups at the till, colors of boxes, adding colors | Pass | `groups` on the server and on screen: what a group shows, searching, categories, keyboard, phone. Each box color was checked against the text on it (4.5:1 or more). |
 | Added | The khata balance on the slip of a cash sale, stock on every cart line | Pass | `khata` on the server and on screen. A reprint after a payment still says what was owed on the day of the sale. |
 | Added | Paid online: whole, in part, with khata, returns, exchanges, khata payments | Pass | `online` on the server and on screen. The drawer never changes, the shift and the report show the same totals, and the ledger agrees after a restart. |
 | Added | Boxes and types with their own price | Pass | `boxes`, `khata`: a box and twelve pieces come out of one stock and cost the same |
@@ -181,12 +182,13 @@ What the automatic tests cover for the database (`database`, 26 tests): answers 
 | What | How it was tried | Result |
 | --- | --- | --- |
 | Both copies stay the same | `windows`, 18 tests: selling without internet, lost requests and answers, forced kills, the last piece sold twice, khata on both sides, price changes on both sides, pictures, passwords, disconnecting. Three runs of 150 random actions on both sides over a bad connection end with two equal copies that add up. | Pass |
+| Working on its own | `windows-alone`, 6 tests: every request that reaches the website is written down. Without being asked there is **not one**, neither while selling, nor after a restart, nor with the website in reach. Asked once, both copies are equal, and then it is quiet again. A copy from version 1.0.0 gets the fields that version did not know. | Pass |
 | The harder cases | `windows-hard`, 5 tests: a shop of 14,000 items copied while it keeps selling, one import of 6,000 items sent in parts with lost answers and a kill in between, two PCs and the website, an old copy put back on the PC or on the website | Pass |
-| The same 18 tests with the server of the PC as a Windows program | Node 24 for Windows under Wine, with the packages of the installer | Pass |
+| The 18 tests and the 6 about working on its own, with the server of the PC as a Windows program | Node 24 for Windows under Wine, with the packages of the installer | Pass |
 | The installer | Under Wine: install, install again over it, remove. The records stay. Wine's stand-in for PowerShell had to be taken out, because it answers yes to every question. | Pass |
-| The whole program: window, connecting, selling, closing, starting again | `npm run test:windows`, 11 checks, with the program built for Linux | Pass |
+| The whole program: window, connecting, selling, closing, starting again | `npm run test:windows`, 13 checks, with the program built for Linux. The browser inside the program writes down every address it asks for: only this PC and the shop's own website are among them. | Pass |
 | The window under Wine | It opens and its server starts, but Wine cannot carry the network connections of the browser inside, so its pages stay empty | Not tested |
-| The screens | `windows` in the browser checks, 8 checks | Pass |
+| The screens | `windows` in the browser checks, 9 checks | Pass |
 
 ## Docker trial
 

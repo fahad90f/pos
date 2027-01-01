@@ -1,4 +1,4 @@
-import type { AdminProductRow, AdminVariantRow, Page as PageOf } from '@pos/contracts';
+import { toneColor, type AdminProductRow, type AdminVariantRow, type Page as PageOf } from '@pos/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api, qs } from '../lib/api.ts';
@@ -32,15 +32,15 @@ export function Products() {
 function Families({ params, loc, filtered, dir }: { params: Record<string, string>; loc: string; filtered: boolean; dir: 'asc' | 'desc' }) {
   const f = useFilters(); const nav = useNavigate(); const sort = f.get('sort', 'name'); const [shown, setShown] = usePref<string[]>('products.cols', COLS.map((c) => c[0])); const q = useGet<PageOf<AdminProductRow>>(`/products${qs({ ...params, sort, dir, locationId: loc, page: f.page, pageSize: 50 })}`, ['products', 'variants', 'balances', 'categories', 'brands']);
   const cols: Col<AdminProductRow>[] = [
-    { key: 'name', label: 'Product', sort: 'name', cell: (p) => <span className="flex items-center gap-3"><Thumb id={p.imageId} name={p.name} size={36} /><span className="min-w-0"><span className="block break-words">{p.name}</span><span className="code block text-soft no-underline">{p.code}</span></span></span> },
+    { key: 'name', label: 'Product', sort: 'name', cell: (p) => <span className="flex items-center gap-3"><Thumb id={p.imageId} name={p.name} size={36} /><span className="min-w-0"><span className="block break-words">{p.name}</span><span className="block text-soft no-underline"><span className="code">{p.code}</span>{p.group && `, in ${p.group}`}</span></span></span> },
     { key: 'category', label: 'Category', sort: 'category', cell: (p) => p.category }, { key: 'brand', label: 'Brand', sort: 'brand', cell: (p) => p.brand },
     { key: 'items', label: 'Items on sale', sort: 'activeVariants', num: true, cell: (p) => (p.activeVariants === p.variants ? count(p.variants) : `${count(p.activeVariants)} of ${count(p.variants)}`) },
-    { key: 'price', label: 'Price', sort: 'minPrice', num: true, cell: (p) => priceRange(p.minPrice, p.maxPrice) }, { key: 'stock', label: 'Stock', sort: 'stock', num: true, cell: (p) => <span className={p.stock <= 0 && p.active && !p.draft ? 'font-semibold text-bad' : ''}>{count(p.stock)}</span> }, { key: 'low', label: 'Low items', sort: 'low', num: true, cell: (p) => (p.low ? <span className="font-semibold text-warn">{count(p.low)}</span> : '') },
+    { key: 'price', label: 'Price', sort: 'minPrice', num: true, cell: (p) => priceRange(p.minPrice, p.maxPrice) }, { key: 'stock', label: 'Stock', sort: 'stock', num: true, cell: (p) => <span className={p.stock <= 0 && p.active && !p.draft ? 'font-semibold text-bad' : ''}>{qty(p.stock, p.scale)}{p.scale ? ` ${p.unit}` : ''}</span> }, { key: 'low', label: 'Low items', sort: 'low', num: true, cell: (p) => (p.low ? <span className="font-semibold text-warn">{count(p.low)}</span> : '') },
     { key: 'state', label: 'State', cell: (p) => (p.draft ? <Badge tone="warn">Draft</Badge> : !p.active ? <Badge>Archived</Badge> : p.favorite ? <Badge tone="ok">Favorite</Badge> : null) },
   ];
   return (
     <section className="panel"><div className="flex justify-end border-b border-line px-3 py-2"><ColumnMenu all={COLS} shown={shown} onChange={setShown} /></div>
-      <Loaded q={q}>{(r) => <><Table caption="Products" rows={r.items} id={(p) => p.id} label={(p) => p.name} onOpen={(p) => void nav(`/admin/products/${p.id}`)} sort={{ by: sort, dir }} onSort={(by, d) => f.set({ sort: by, dir: d })} cols={cols.filter((c) => c.key === 'name' || shown.includes(c.key))} detail={(p) => <Inside p={p} loc={loc} q={params.q ?? ''} stock={params.stock ?? 'all'} />}
+      <Loaded q={q}>{(r) => <><Table caption="Products" rows={r.items} id={(p) => p.id} label={(p) => p.name} tint={(p) => toneColor(p.tone)} onOpen={(p) => void nav(`/admin/products/${p.id}`)} sort={{ by: sort, dir }} onSort={(by, d) => f.set({ sort: by, dir: d })} cols={cols.filter((c) => c.key === 'name' || shown.includes(c.key))} detail={(p) => <Inside p={p} loc={loc} q={params.q ?? ''} stock={params.stock ?? 'all'} />}
         empty={filtered ? <Empty title="No product matches">Try fewer words or clear a filter.</Empty> : <Empty title="No products yet"><span className="block">Import a spreadsheet to add many at once, or add the first product by hand.</span><Button className="mt-3" look="main" onClick={() => void nav('/admin/imports/new')}>Import a spreadsheet</Button></Empty>} />{r.total > 0 && <Pager {...r} onPage={(p) => f.set({ page: p })} noun="products" />}</>}</Loaded></section>
   );
 }

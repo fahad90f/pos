@@ -12,12 +12,17 @@ import { endSessions, unzip, zip } from './devices.ts';
 const TAKING = new Set(['link.start', 'sync.take', 'sync.place']);
 /** One request carries at most this many changes, and stops growing at this size, which is far below what the website's host lets through. */
 const STEPS = 4000; const CHARS = 3_000_000;
+/** Goes up when records get new fields. A program that is older than the website drops fields it does not know, so the newer one fetches everything once more. */
+const SHAPE = 2;
 interface Waiting { seq: number; sum: string; at: string; steps: Step[] }
+/** When it was recorded, or null for an entry that only says who signed in: that goes along with the rest, but nobody waits for it. */
+const said = (w: Waiting): string | null => { if (!w.steps.some((x) => x.t !== 'audit')) return null; const s = w.steps.find((x) => typeof (x.r as { at?: unknown } | null)?.at === 'string'); return s ? (s.r as { at: string }).at : w.at; };
 class Refused extends Error { status: number; code: string; constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; } }
 
 /**
- * The PC's side. Everything is recorded here first, so the till never waits for the internet. In the background this sends the new
- * entries to the website, takes over what is new there, and does its own unsent changes again on top.
+ * The PC's side. Everything is recorded here first, so the till never waits for the internet. An exchange sends the new entries to the
+ * website, takes over what is new there, and does this PC's unsent changes again on top. The PC works on its own: there is an exchange
+ * only when somebody asks for one, unless an admin has switched on that it happens by itself.
  */
 export class LinkService {
   private app: App; private auth: Auth; private shell: Shell;
@@ -27,39 +32,60 @@ export class LinkService {
   private timer: NodeJS.Timeout | null = null; private running: Promise<void> | null = null; private again = false; private stopped = false; private shown = ''; private half: { site: string; code: string; a: LinkAnswer } | null = null; private order: Map<TableName, number> | null = null;
   constructor(app: App, auth: Auth, shell: Shell) { this.app = app; this.auth = auth; this.shell = shell; }
   get record(): Rec<'link'> | undefined { return this.app.state.get('link', 'link'); }
-
-  /** Read again what has not been sent yet, and begin. */
-  async start() {
-    const l = this.record; if (!l || !this.app.ready) return; this.taken = l.taken; this.known = { seq: l.seq, sum: l.sum }; this.outbox = [];
-    for await (const e of this.app.journal.since(l.taken.seq, this.app.journal.seq)) this.keep({ ...e, changes: e.changes as Change[] }); this.listen(); this.plan(200);
+  /** Whether this PC may ask the website without being told to. */
+  get auto(): boolean { return this.record?.auto === true; }
+  async setAuto(on: boolean) {
+    if (!this.record) throw conflict('NOT_LINKED', 'This PC is not connected to a website.');
+    await this.app.mutate({ op: 'sync.place', actor: SYSTEM, requestId: '' }, (tx) => tx.put('link', { ...tx.state.get('link', 'link')!, auto: on })); if (on) this.plan(50); else { if (this.timer) clearTimeout(this.timer); this.timer = null; if (!this.running) this.release(); } this.tell();
   }
-  private listen() { this.app.recorded = (e) => { if (this.keep(e)) { if (this.phase === 'ok') this.plan(800); this.tell(); } }; }
+
+  async start() {
+    const l = this.record; if (!l || !this.app.ready) return; this.taken = l.taken; this.known = { seq: l.seq, sum: l.sum }; this.listen();
+    if (this.auto) { await this.hold(); this.plan(200); } else void this.recount().catch((e: unknown) => this.app.log('warn', 'The entries of this PC could not be counted', { message: (e as Error).message }));
+  }
+  private listen() { this.app.recorded = (e) => { const w = this.entry(e); if (!w) return; if (this.held) this.outbox.push(w); if (!this.full) this.tally(w); this.busyAt = Date.now(); if (this.phase === 'ok') this.plan(800); this.tell(); }; }
+
+  /*
+   * What the website does not have yet. During an exchange, and on a PC that exchanges by itself, it is held in `outbox`. Otherwise it is
+   * only counted, because a PC can work on its own for months, and the entries are safe in its journal anyway.
+   */
+  private held = false; /** `outbox` is complete. */ private full = false; private count = { n: 0, first: null as string | null }; private counting = 0;
+  private tally(w: Waiting) { const at = said(w); if (!at) return; this.count.n++; if (!this.count.first || at < this.count.first) this.count.first = at; }
+  private async *older(): AsyncGenerator<Waiting> { for await (const e of this.app.journal.since(this.taken.seq, this.app.state.seq)) { const w = this.entry({ ...e, changes: e.changes as Change[] }); if (w) yield w; } }
+  private async hold() {
+    if (this.held) return; this.held = true; this.outbox = []; const old: Waiting[] = [];
+    try { for await (const w of this.older()) old.push(w); } catch (e) { this.held = false; this.outbox = []; throw e; } this.outbox = [...old, ...this.outbox]; this.full = true;
+  }
+  private release() { if (!this.held) return; this.counting++; this.count = { n: 0, first: null }; for (const w of this.waiting) this.tally(w); this.held = this.full = false; this.outbox = []; }
+  private async recount() { const run = ++this.counting; for await (const w of this.older()) { if (run !== this.counting || this.stopped) return; this.tally(w); } this.tell(); }
   async stop() { this.stopped = true; if (this.timer) clearTimeout(this.timer); this.abort.abort(); await this.running?.catch(() => undefined); }
   private abort = new AbortController();
 
   /** When something last changed on either side. A shop that is closed for the night is asked less often. */ private busyAt = Date.now();
   private get pause() { const s = Math.max(this.app.cfg.syncSeconds, 0.05); return Date.now() - this.busyAt > 600_000 ? s * 4 : s; }
-  private keep(e: { seq: number; checksum: string; op: string; changes: Change[] }): boolean {
-    if (TAKING.has(e.op)) return false; const steps: Step[] = e.changes.filter((c) => isShared(c.t) && c.r !== null).map((c) => ({ t: c.t, id: c.id, b: c.b ?? null, r: c.r })); if (!steps.length) return false;
+  private entry(e: { seq: number; checksum: string; op: string; changes: Change[] }): Waiting | null {
+    if (TAKING.has(e.op)) return null; const steps: Step[] = e.changes.filter((c) => isShared(c.t) && c.r !== null).map((c) => ({ t: c.t, id: c.id, b: c.b ?? null, r: c.r })); if (!steps.length) return null;
     // An entry that needs several requests is sent in an order in which nothing refers to something that is still to come.
     if (steps.length > STEPS) { this.order ??= new Map(sharedTables(this.app.state).map((t, i) => [t, i])); steps.sort((a, b) => this.order!.get(a.t)! - this.order!.get(b.t)!); }
-    this.busyAt = Date.now(); this.outbox.push({ seq: e.seq, sum: e.checksum, at: new Date().toISOString(), steps }); return true;
+    return { seq: e.seq, sum: e.checksum, at: new Date().toISOString(), steps };
   }
   private get waiting() { return this.outbox.filter((e) => e.seq > this.taken.seq); }
+  private get open() { if (!this.full) return this.count; const at = this.waiting.map(said).filter((x) => x !== null); return { n: at.length, first: at[0] ?? null }; }
 
   status(): LinkStatus | null {
-    const l = this.record; if (!l) return null; /* Who signed in goes along with the rest, but nobody waits for it. */ const w = this.waiting.filter((e) => e.steps.some((x) => x.t !== 'audit')); const first = w[0]?.steps.find((s) => s.r && typeof (s.r as { at?: unknown }).at === 'string');
-    return { site: l.site, code: l.code, name: l.name, registerName: this.app.state.get('registers', l.registerId)?.name ?? l.name, phase: this.phase, message: this.message, waiting: w.length, waitingSince: w.length ? ((first?.r as { at?: string } | undefined)?.at ?? w[0]!.at) : null, lastAt: this.lastAt, clockMinutes: this.clockMinutes };
+    const l = this.record; if (!l) return null; const w = this.open;
+    return { site: l.site, code: l.code, name: l.name, registerName: this.app.state.get('registers', l.registerId)?.name ?? l.name, phase: this.phase, auto: this.auto, message: this.message, waiting: w.n, waitingSince: w.first, lastAt: this.lastAt, clockMinutes: this.clockMinutes };
   }
   /** Pages hear about it over the connection they already keep open. */
   private tell() { const { lastAt: _, ...s } = this.status() ?? { lastAt: null }; const now = JSON.stringify(s); if (now === this.shown) return; this.shown = now; this.app.events.emit('commit', { seq: this.app.state.seq, topics: ['link'], op: 'link' }); }
   private set(phase: LinkPhase, message = '') { if (phase !== this.phase) this.app.log(phase === 'ok' ? 'info' : 'warn', `Link with the website: ${phase}`, message ? { message } : {}); this.phase = phase; this.message = message; this.tell(); }
 
-  private plan(ms: number) { if (this.stopped) return; if (this.timer) clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; void this.now(); }, ms); }
+  /** Ask the website after a while. Without `asked` this happens only on a PC that exchanges by itself. */
+  private plan(ms: number, asked = false) { if (this.stopped || !(asked || this.auto)) return; if (this.timer) clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; void this.now(); }, ms); }
   /** Ask the website now. Calls made while it is being asked share the next round. */
   now(): Promise<void> {
     if (this.running) { this.again = true; return this.running; } if (!this.record || this.stopped) return Promise.resolve();
-    return (this.running = this.rounds().catch((e: unknown) => this.missed(e)).finally(() => { this.running = null; if (this.again && !this.misses) { this.again = false; this.plan(50); } else { this.again = false; this.plan(this.phase === 'stopped' ? 300_000 : this.misses ? Math.min(30, 2 ** Math.min(this.misses, 5)) * 1000 : this.pause * 1000); } }));
+    return (this.running = this.hold().then(() => this.rounds()).catch((e: unknown) => this.missed(e)).finally(() => { this.running = null; if (!this.auto) { this.release(); this.tell(); } if (this.again && !this.misses) { this.again = false; this.plan(50, true); } else { this.again = false; this.plan(this.phase === 'stopped' ? 300_000 : this.misses ? Math.min(30, 2 ** Math.min(this.misses, 5)) * 1000 : this.pause * 1000); } }));
   }
   private missed(e: unknown) {
     if (this.stopped) return; this.misses++; if (!(e instanceof Refused)) { const own = e instanceof AppError; if (!own && !(e as { cause?: unknown }).cause && (e as Error).name !== 'TimeoutError' && !/fetch|net::|network|socket/i.test((e as Error).message)) this.app.log('error', 'Working with the website failed', { message: (e as Error).message, stack: (e as Error).stack }); return this.set('offline', 'The website cannot be reached. Everything is saved on this PC and will be sent later.'); }
@@ -81,7 +107,7 @@ export class LinkService {
     let page: PageMark | null = null; const got: SyncAnswer['records'] = []; let first: SyncAnswer | null = null;
     for (let tries = 0; ; ) {
       const began = Date.now(); let a: SyncAnswer;
-      try { a = await this.ask({ protocol: SYNC_PROTOCOL, app: this.app.cfg.version, known: this.known, page, send: page ? null : send }); } catch (e) { if (e instanceof Refused && e.code === 'START_OVER' && tries++ < 3) { page = null; first = null; got.length = 0; send = null; continue; } throw e; }
+      try { a = await this.ask({ protocol: SYNC_PROTOCOL, app: this.app.cfg.version, known: this.record!.shape === SHAPE ? this.known : { seq: 0, sum: '' }, page, send: page ? null : send }); } catch (e) { if (e instanceof Refused && e.code === 'START_OVER' && tries++ < 3) { page = null; first = null; got.length = 0; send = null; continue; } throw e; }
       this.look(a.at, began); if (first && !same(first.taken, a.taken)) { if (tries++ > 3) throw new Refused(409, 'BUSY', 'The website is busy. This is tried again.'); page = null; first = null; got.length = 0; send = null; continue; }
       first = a; for (const r of a.records) got.push(r); if (!a.next) { await this.fits(a.taken); await this.takeOver(got, { seq: a.to, sum: a.sum }, a.taken); return; } page = a.next;
     }
@@ -91,14 +117,14 @@ export class LinkService {
   private async fits(taken: PlaceRec) { if (taken.seq && (same(taken, this.taken) ? false : (await this.app.journal.checksumAt(taken.seq)) !== taken.sum)) throw new Refused(409, 'DIVERGED', 'This PC was taken back to an earlier state, so the two copies no longer fit together. Connect it again.'); }
 
   private async takeOver(records: SyncAnswer['records'], known: { seq: number; sum: string }, taken: PlaceRec) {
-    const l = this.record!; const far = known.seq - l.seq > 300 || !same(taken, l.taken);
+    const l = this.record!; const far = known.seq - l.seq > 300 || !same(taken, l.taken) || l.shape !== SHAPE;
     await this.app.mutate({ op: records.length ? 'sync.take' : 'sync.place', actor: SYSTEM, requestId: '' }, (tx) => {
       tx.taking = true; const later = new Map<string, Step[]>(); for (const [i, e] of this.outbox.filter((x) => x.seq > taken.seq).entries()) for (const s of i === 0 ? e.steps.slice(taken.part) : e.steps) { const k = `${s.t}/${s.id}`; const a = later.get(k); if (a) a.push(s); else later.set(k, [s]); }
       for (const { t, id, r } of records) {
         if (!isShared(t) || r === null) continue; const now = tx.state.get(t, id); if (APPEND_ONLY.has(t)) { if (!now) tx.take(t, id, r); continue; }
         let x: unknown = r; for (const s of later.get(`${t}/${id}`) ?? []) x = rebase(s, x); if (!same(now, x)) tx.take(t, id, x);
       }
-      endSessions(tx); if (tx.changes.size || far) tx.put('link', { ...tx.state.get('link', 'link')!, ...known, taken, at: tx.stamp.at });
+      endSessions(tx); if (tx.changes.size || far) tx.put('link', { ...tx.state.get('link', 'link')!, ...known, taken, shape: SHAPE, at: tx.stamp.at });
     }, () => { if (records.length) this.busyAt = Date.now(); this.known = known; this.taken = taken; this.outbox = this.outbox.filter((e) => e.seq > taken.seq); });
   }
 
@@ -125,15 +151,15 @@ export class LinkService {
 
   /* ---------- Connecting ---------- */
   /** Only for a PC that is still empty: fetch the whole shop, then record it here in one entry, so a copy is never half there. */
-  async connect(i: { site: string; code: string; name: string }) {
+  async connect(i: { site: string; code: string; name: string; auto: boolean }) {
     if (this.record || !this.auth.needsSetup || this.app.state.tables.products.size || this.app.state.tables.sales.size) throw conflict('NOT_EMPTY', 'This PC already has a shop.'); const site = address(i.site, this.app.cfg.testMode);
     try {
       const { journal } = this.app; if (this.half?.site !== site || this.half.code !== i.code) { const start: PlaceRec = { seq: journal.seq, part: 0, sum: journal.lastChecksum }; this.half = { site, code: i.code, a: JSON.parse((await this.send(site, '/devices/link', { body: JSON.stringify({ protocol: SYNC_PROTOCOL, app: this.app.cfg.version, code: i.code, name: i.name, start }), type: 'application/json', ms: 30_000 })).toString('utf8')) as LinkAnswer }; }
       const { a } = this.half; const key = `${a.deviceId}.${a.key}`; const records: SyncAnswer['records'] = []; let page: PageMark | null = null; let last: SyncAnswer;
       do { last = (await unzip(await this.send(site, '/sync', { body: await zip(JSON.stringify({ protocol: SYNC_PROTOCOL, app: this.app.cfg.version, known: { seq: 0, sum: '' }, page, send: null } satisfies SyncAsk)), key }), 400 * 1024 * 1024)) as SyncAnswer; for (const r of last.records) records.push(r); page = last.next; } while (page);
       this.shell.writeKey(a.key); const known = { seq: last.to, sum: last.sum }; const { taken } = last;
-      await this.app.mutate({ op: 'link.start', actor: SYSTEM, requestId: '' }, (tx) => { tx.taking = true; if (!this.auth.needsSetup) throw conflict('NOT_EMPTY', 'This PC already has a shop.'); for (const { t, id, r } of records) if (isShared(t) && r !== null) tx.take(t, id, r); tx.put('link', { id: 'link', site, deviceId: a.deviceId, code: a.code, name: a.name, registerId: a.registerId, ...known, taken, at: tx.stamp.at }); });
-      this.half = null; this.known = known; this.taken = taken; this.outbox = []; this.sure = true; this.listen(); this.lastAt = new Date().toISOString(); this.look(last.at, Date.now()); this.set('ok'); this.plan(100); return { storeName: this.app.state.settings!.store.name };
+      await this.app.mutate({ op: 'link.start', actor: SYSTEM, requestId: '' }, (tx) => { tx.taking = true; if (!this.auth.needsSetup) throw conflict('NOT_EMPTY', 'This PC already has a shop.'); for (const { t, id, r } of records) if (isShared(t) && r !== null) tx.take(t, id, r); tx.put('link', { id: 'link', site, deviceId: a.deviceId, code: a.code, name: a.name, registerId: a.registerId, ...known, taken, auto: i.auto, shape: SHAPE, at: tx.stamp.at }); });
+      this.half = null; this.known = known; this.taken = taken; this.outbox = []; this.sure = true; this.listen(); this.lastAt = new Date().toISOString(); this.look(last.at, Date.now()); this.set('ok'); /* The pictures. */ this.plan(100, true); return { storeName: this.app.state.settings!.store.name };
     } catch (e) {
       if (e instanceof Refused) throw new AppError(e.status >= 500 || e.status < 400 ? 502 : e.status === 401 ? 403 : e.status, e.code, e.status === 404 ? 'That address is a shop, but an older version of it. Update the website first.' : e.message); if (e instanceof AppError) throw e;
       this.app.log('warn', 'The website could not be reached', { message: (e as Error).message }); throw new AppError(502, 'OFFLINE', 'The website cannot be reached. Check the address and the internet connection.');
@@ -142,7 +168,7 @@ export class LinkService {
   /** Tell the website that this PC is leaving, put the copy aside and start again empty. */
   async leave(o: { anyway: boolean }) {
     if (!this.shell.reset) throw conflict('NO_SHELL', 'This can only be done inside the Windows program.');
-    if (this.record) { if (this.waiting.length && this.phase !== 'stopped') await this.now(); if (this.waiting.length && !o.anyway) throw conflict('STILL_WAITING', `${this.waiting.length} entries of this PC have not reached the website yet.`, { waiting: this.waiting.length }); await this.send(this.record.site, '/sync/leave', { body: '{}', type: 'application/json', key: this.key, ms: 15_000 }).catch(() => undefined); }
+    if (this.record) { if (this.auto && this.open.n && this.phase !== 'stopped') await this.now(); const { n } = this.open; if (n && !o.anyway) throw conflict('STILL_WAITING', `${n} entries of this PC have not reached the website yet.`, { waiting: n }); await this.send(this.record.site, '/sync/leave', { body: '{}', type: 'application/json', key: this.key, ms: 15_000 }).catch(() => undefined); }
     await this.stop(); this.shell.writeKey(null); this.shell.reset();
   }
 }

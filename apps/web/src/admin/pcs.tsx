@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts';
 import { dateTime, plural } from '../lib/format.ts';
 import { useAction, useGet } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
-import { Badge, Button, Dialog, Empty, ErrorNote, Loaded, Notice, Spinner, ask, toast } from '../ui/kit.tsx';
+import { Badge, Button, Dialog, Empty, ErrorNote, Loaded, Notice, Spinner, ask, cx, toast } from '../ui/kit.tsx';
 import { LinkDetails, useLink } from '../ui/link.tsx';
 import { Table } from '../ui/table.tsx';
 import { Page, Stat } from './common.tsx';
@@ -19,7 +19,7 @@ function Pcs() {
   const make = () => act.run(async () => setCode(await api.post<{ code: string; minutes: number }>('/devices/pairing')));
   const stop = (d: DeviceView) => ask(`Disconnect ${d.name}?`, <>It stops sending and receiving at once, and cannot be connected again with the same data. {d.shiftOpen ? 'Its shift is still open: count and close it under Registers afterwards. ' : ''}Bills it made without internet and has not sent yet stay on that PC only.</>, 'Disconnect', true).then((yes) => { if (yes) void act.run(async () => { await api.post(`/devices/${d.id}/disconnect`); await q.refetch(); toast(`${d.name} is disconnected.`); }); });
   return (
-    <Page title="Windows PCs" sub="The Windows program keeps a copy of this shop on the PC, sells without internet and brings both together again when it is back." actions={<Button look="main" busy={act.busy} onClick={() => void make()}>Connect a PC</Button>}>
+    <Page title="Windows PCs" sub="The Windows program keeps a copy of this shop on the PC, sells without internet, and brings both together again when you ask it to." actions={<Button look="main" busy={act.busy} onClick={() => void make()}>Connect a PC</Button>}>
       <ErrorNote error={act.error} />
       <Loaded q={q}>{(r) => { const list = r.devices.filter((d) => all || d.active); const off = r.devices.length - r.devices.filter((d) => d.active).length; return <section className="panel overflow-hidden">
         <Table caption="Windows PCs" rows={list} id={(d) => d.id} empty={<Empty title="No PC is connected">Install the program on the PC, then choose Connect a PC here and type the code there.</Empty>} cols={[
@@ -47,8 +47,10 @@ function ThisPc() {
     await act.run(async () => { await api.post('/link/leave', { anyway: l.waiting > 0 }); });
   };
   return (
-    <Page narrow title="This PC and the website" sub={`${l.name} belongs to ${me.config.store.name}. Everything is saved here first, then sent.`}>
+    <Page narrow title="This PC and the website" sub={`${l.name} has its own copy of ${me.config.store.name}. Everything is saved here.`}>
       <LinkDetails l={l} />
+      <fieldset className="panel p-4"><legend className="sr-only">When this PC talks to the website</legend><h2 aria-hidden className="mb-2">When this PC talks to the website</h2><div className="grid gap-2 md:grid-cols-2">{([[false, 'Only when I ask it to', 'It works completely offline. Press the button above when you want to bring this PC and the website together.'], [true, 'By itself', 'Whenever there is internet, it sends what was sold here and fetches what is new on the website.']] as const).map(([on, name, text]) => <label key={name} className={cx('flex cursor-pointer items-start gap-3 rounded-lg border p-3', l.auto === on ? 'border-accent bg-accent-wash' : 'border-line')}><input type="radio" name="auto" className="mt-1 size-4 accent-accent" checked={l.auto === on} disabled={act.busy} onChange={() => void act.run(async () => { await api.post('/link/auto', { on }); await q.refetch(); toast(on ? 'This PC now exchanges with the website by itself.' : 'This PC now works on its own.'); })} /><span><span className="block font-medium">{name}</span><span className="text-soft">{text}</span></span></label>)}</div></fieldset>
+      {!l.auto && <Notice tone="warn" title="Make backups">What is only on this PC goes with it if it breaks or is stolen. Download a copy regularly under <Link className="linkish" to="/admin/backups">Backups</Link> and keep it on another disk. What you change on the website does not appear here until you ask for it, and the other way round.</Notice>}
       <div className="grid gap-3 sm:grid-cols-3"><Stat label="Website" value={<span className="break-all text-base">{new URL(l.site).host}</span>} /><Stat label="Register" value={<span className="text-base">{l.registerName}</span>} /><Stat label="On the bills of this PC" value={<span className="text-base">{l.code}</span>} /></div>
       <Joined />
       <section className="panel space-y-3 p-4"><h2>Start again</h2><p className="text-soft">Use this when the website no longer knows this PC, or to connect it to another shop.</p><ErrorNote error={act.error} /><Button busy={act.busy} onClick={() => void leave()}>Disconnect this PC</Button></section>

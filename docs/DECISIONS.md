@@ -40,6 +40,7 @@ In the acceptance list, A12 does not apply, nor does the store-credit part of A2
 | Two roles | Cashier and admin | One shop. The permission list behind them is finer, so roles can be added. |
 | Offline | In the browser the till keeps the cart and waits while the server cannot be reached. The [Windows program](WINDOWS.md) has its own copy of the shop and goes on selling. | A browser is a poor place for the only copy of a sale. The program keeps it in the same checked files as a server does. |
 | Two copies of the shop | A PC records first and exchanges later. Sales, khata and stock movements of both sides are kept, balances are added up, typed fields are joined with the later change winning, and the owner gets a note about anything doubtful. | Refusing a sale that has already happened at the counter would only hide it. The same last piece can be sold twice; then the stock says so. |
+| When a PC exchanges | Only when somebody asks, unless an admin chooses otherwise | The owner wants a till that does nothing on the internet by itself. Until then its sales are on that PC alone, so the program asks for backups. |
 | Register of a PC | Each PC has one of its own, with its own receipt numbers and drawer | Two sides without a connection can never give out the same number or count the same drawer |
 | Approvals and sign-in limits | Kept in memory on your own server. With a database they are kept there until they expire. | They are short. A restart clears them, which only means asking again. With a database, the next request may reach another copy of the server. |
 | Hosts that delete files, such as Vercel | The server opens a store there only in a database, or as a trial that the owner allows. Every screen of a trial carries a warning. | An empty store would look normal and lose every sale at the next stop |
@@ -47,6 +48,7 @@ In the acceptance list, A12 does not apply, nor does the store-credit part of A2
 | A sale without an answer | The till first settles the request on the server, then offers to send the sale again | On a slow connection the first request could still arrive after the second |
 | Received units that were rejected | Recorded on the delivery, never in stock | Only goods you accept have value |
 | Boxes | A box is a number of pieces, not an item of its own | One stock figure. Opening a box to sell one piece needs no extra step. |
+| Groups at the till | A word on the product. Products with the same word share a box; they stay products of their own, with their own price, colors and stock. | Nothing has to be moved or joined, and taking the word away undoes it |
 | New colors on an order | They become items when the order is saved, with no stock until the delivery is received | The order and the product use the same list, and stock still changes only when goods arrive |
 | Bundles | Selling a bundle takes its parts out of stock | Stock lives in one place only |
 | Deleting a customer | Personal details are removed, receipts stay | Sales history must add up |

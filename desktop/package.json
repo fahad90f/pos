@@ -1,6 +1,6 @@
 {
   "name": "retail-pos-windows",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Builds the Windows program. Kept outside the workspaces, so that a server or the website never downloads it.",
   "devDependencies": {

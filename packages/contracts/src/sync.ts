@@ -32,7 +32,7 @@ export interface LinkAnswer { deviceId: string; key: string; code: string; name:
 /** How the PC stands with the website. */
 export type LinkPhase = 'copying' | 'ok' | 'offline' | 'stopped';
 export interface LinkStatus {
-  site: string; code: string; name: string; registerName: string; phase: LinkPhase; /** Why it is offline or stopped, in plain words. */ message: string;
+  site: string; code: string; name: string; registerName: string; phase: LinkPhase; /** Whether the two exchange by themselves, or only when asked to. */ auto: boolean; /** Why it is offline or stopped, in plain words. */ message: string;
   /** Entries recorded here that the website does not have yet. */ waiting: number; /** Since when the oldest of them has been waiting. */ waitingSince: string | null;
   /** The last time both sides were known to be the same. */ lastAt: string | null; /** Minutes this PC's clock is ahead (or behind, below zero), when that is enough to matter. */ clockMinutes: number;
 }

@@ -8,6 +8,7 @@ import { useMe } from '../lib/session.tsx';
 import { DecimalInput, Field, MoneyInput } from '../ui/fields.tsx';
 import { Button, ErrorNote, Notice, cx, toast } from '../ui/kit.tsx';
 import { LocationSelect, Page, useHome, useLookups } from './common.tsx';
+import { TonePicker } from './tone.tsx';
 import { ListEditor, blank, place, readList, type ListRow } from './list.tsx';
 
 /** The option behind "Types with their own price". */
@@ -42,7 +43,7 @@ function Types({ rows, onChange, stock, scale }: { rows: TypeRow[]; onChange: (r
 
 export function NewProduct() {
   const nav = useNavigate(); const lk = useLookups(); const me = useMe(); const home = useHome(); const act = useAction(); const once = useOnce(); const [how, setHow] = useState<How>('LIST');
-  const [d, setD] = useState({ code: '', name: '', description: '', category: '', brand: '', unit: 'piece', tracking: 'NONE', taxClass: 'STANDARD', kind: 'STANDARD', draft: false }); const set = (p: Partial<typeof d>) => setD({ ...d, ...p }); const [price, setPrice] = useState<number | null>(null); const [cost, setCost] = useState<number | null>(null); const [loc, setLoc] = useState('');
+  const [d, setD] = useState({ code: '', name: '', description: '', category: '', brand: '', unit: 'piece', tracking: 'NONE', taxClass: 'STANDARD', kind: 'STANDARD', draft: false, group: '', tone: null as string | null }); const set = (p: Partial<typeof d>) => setD({ ...d, ...p }); const [price, setPrice] = useState<number | null>(null); const [cost, setCost] = useState<number | null>(null); const [loc, setLoc] = useState('');
   const [dims, setDims] = useState<{ key: string; label: string }[]>([]); const [rows, setRows] = useState<ListRow[]>(() => blank()); const [one, setOne] = useState<ListRow>({}); const [bad, setBad] = useState<ReadonlyMap<string, string>>(new Map()); const [errors, setErrors] = useState<Record<string, string>>({}); const [box, setBox] = useState<number | null>(null); const [types, setTypes] = useState<TypeRow[]>([]); const scale = me.config.units.find((u) => u.code === d.unit)?.scale ?? 0;
   const kinds = types.map((t) => ({ ...t, name: t.name.trim() })).filter((t) => t.name); const all = kinds.length ? [TYPE, ...dims.filter((x) => x.key !== TYPE.key)] : dims;
   const save = () => {
@@ -63,6 +64,8 @@ export function NewProduct() {
         <Suggest label="Category" value={d.category} onChange={(v) => set({ category: v })} options={(lk?.categories ?? []).map((c) => c.name)} /><Suggest label="Brand" value={d.brand} onChange={(v) => set({ brand: v })} options={(lk?.brands ?? []).map((c) => c.name)} />
         <Field label="Selling price" hint={kinds.length ? 'Leave empty: the types below have their own price.' : 'Items without their own price use this.'}>{(p) => <MoneyInput {...p} value={price} onChange={setPrice} />}</Field><Field label="Reference cost">{(p) => <MoneyInput {...p} value={cost} onChange={setCost} />}</Field>
         <BoxField value={box} onChange={setBox} scale={scale} unit={d.unit} error={errors.boxQty} />
+        <Suggest label="Group" value={d.group} onChange={(v) => set({ group: v.slice(0, 60) })} options={lk?.groups ?? []} hint="Products with the same group share one box at the till, such as Yards. Leave empty for a box of its own." />
+        <div className="sm:col-span-2"><TonePicker value={d.tone} onChange={(tone) => set({ tone })} /></div>
         <details className="sm:col-span-2 lg:col-span-4"><summary className="linkish inline-block py-2">More details</summary><div className="mt-2 grid gap-4 sm:grid-cols-3"><Field label="Tracking" hint="Cannot change once there is stock history.">{(p) => <select {...p} className="input" value={d.tracking} onChange={(e) => set({ tracking: e.target.value })}><option value="NONE">Count units only</option><option value="SERIAL">A serial number for every unit</option><option value="LOT">Lots with expiry dates</option></select>}</Field><Field label="Tax">{(p) => <select {...p} className="input" value={d.taxClass} onChange={(e) => set({ taxClass: e.target.value })}><option value="STANDARD">Taxed like other products</option><option value="EXEMPT">Exempt from tax</option></select>}</Field><Field label="Type" hint="A bundle takes its parts out of stock when sold.">{(p) => <select {...p} className="input" value={d.kind} onChange={(e) => set({ kind: e.target.value })}><option value="STANDARD">Normal product</option><option value="BUNDLE">Bundle of other items</option></select>}</Field><Field label="Description" className="sm:col-span-3">{(p) => <textarea {...p} rows={2} className="input" maxLength={2000} value={d.description} onChange={(e) => set({ description: e.target.value })} />}</Field><label className="flex items-center gap-3"><input type="checkbox" className="check" checked={d.draft} onChange={(e) => set({ draft: e.target.checked })} />Keep as a draft, hidden from the till</label></div></details>
       </section>
       <section className="panel space-y-4 p-4">

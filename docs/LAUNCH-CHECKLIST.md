@@ -33,8 +33,8 @@ Everything the software can check by itself has been checked; see the [test repo
 | ☐ | The size of your shop is within the [measured limits](TEST-REPORT.md#measured-limits) |
 | ☐ | Discount limit, return period and the largest cash difference in **Settings** suit you |
 | ☐ | Everyone at the till chooses **Online** for EasyPaisa, JazzCash and bank transfers, and looks in your account before finishing the sale |
-| ☐ | With the Windows program: print one receipt from it, pull the network cable, make a sale, plug it in again and find the sale on the website |
-| ☐ | With the Windows program: the PC has a Windows password |
+| ☐ | With the Windows program: print one receipt from it, pull the network cable, make a sale, plug it in again, press **Exchange with the website once** and find the sale on the website |
+| ☐ | With the Windows program: the PC has a Windows password, and a backup of it is on another disk |
 
 ## Does not apply
 

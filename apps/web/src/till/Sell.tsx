@@ -1,4 +1,4 @@
-import type { CatalogCard, Page, VariantBrief } from '@pos/contracts';
+import { toneColor, type CatalogCard, type Page, type VariantBrief } from '@pos/contracts';
 import { ArrowLeft, Barcode, Search, ShoppingCart, Star, Tag, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -22,9 +22,9 @@ const anyDialog = () => !!document.querySelector('dialog[open]');
 export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void }) {
   const t = useTill(); const me = useMe(); const { online } = useSession(); const nav = useNavigate(); const { scanner, shortcuts } = me.config;
   const [scan, setScan] = useState(''); const [heard, setHeard] = useState<Heard | null>(null); const [review, setReview] = useState<string | null>(null);
-  const [text, setText] = useState(''); const [filter, setFilter] = useState(''); const [page, setPage] = useState(1);
+  const [text, setText] = useState(''); const [filter, setFilter] = useState(''); const [page, setPage] = useState(1); const [group, setGroup] = useState('');
   const [family, setFamily] = useState<CatalogCard | null>(null); const [serial, setSerial] = useState<VariantBrief | null>(null); const [showCart, setShowCart] = useState(false);
-  const scanBox = useRef<HTMLInputElement>(null); const searchBox = useRef<HTMLInputElement>(null);
+  const scanBox = useRef<HTMLInputElement>(null); const searchBox = useRef<HTMLInputElement>(null); const grid = useRef<HTMLDivElement>(null);
 
   const focusScan = useCallback(() => { if (matchMedia('(pointer: fine)').matches && !anyDialog()) scanBox.current?.focus({ preventScroll: true }); }, []);
   useEffect(focusScan, [focusScan]);
@@ -55,9 +55,11 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
 
   /* Search */
   const q = useDebounced(text.trim(), 150); const home = useGet<{ categories: { id: string; name: string; products: number }[]; hasFavorites: boolean }>('/catalog/home', ['products', 'categories']);
-  const results = useGet<Page<CatalogCard>>(`/catalog/search${qs({ q, page, pageSize: 24, ...(filter === 'fav' ? { favorites: true } : { categoryId: filter }) })}`, ['products', 'variants', 'balances']);
-  useEffect(() => setPage(1), [q, filter]);
-  const choose = (c: CatalogCard) => { if (c.only) put(c.only); else setFamily(c); };
+  /** Searching looks through everything, so a group stays closed while there are words. */ const inside = q ? '' : group;
+  const results = useGet<Page<CatalogCard>>(`/catalog/search${qs({ q, page, ...(inside ? { group: inside } : {}), pageSize: 24, ...(filter === 'fav' ? { favorites: true } : { categoryId: filter }) })}`, ['products', 'variants', 'balances']);
+  useEffect(() => setPage(1), [q, filter, group]);
+  const openGroup = (name: string) => { setGroup(name); setTimeout(() => grid.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }), 0); if (grid.current) grid.current.scrollTop = 0; };
+  const choose = (c: CatalogCard) => { if (c.group) openGroup(c.name); else if (c.only) put(c.only); else setFamily(c); };
   /** Words that did not match the product itself narrow the picker straight away. */
   const familyWords = useMemo(() => { if (!family) return ''; const own = `${family.code} ${family.name} ${family.brand} ${family.category}`.toLowerCase(); return family.matched < family.variants ? q.split(/\s+/).filter((w) => !own.includes(w.toLowerCase())).join(' ') : ''; }, [family, q]);
 
@@ -102,18 +104,19 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
             </div>}
           </div>
           {(home.data?.categories.length || home.data?.hasFavorites) ? <div role="group" aria-label="Categories" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5">
-            {[{ id: '', name: 'All' }, ...(home.data.hasFavorites ? [{ id: 'fav', name: 'Favorites' }] : []), ...home.data.categories].map((c) => <button key={c.id} type="button" aria-pressed={filter === c.id} onClick={() => setFilter(c.id)} className={cx('flex min-h-11 flex-none items-center gap-1.5 rounded-lg px-3.5 font-medium', filter === c.id ? 'bg-ink text-white' : 'bg-page hover:bg-[#e2e8e6]')}>{c.id === 'fav' && <Star size={15} aria-hidden />}{c.name}</button>)}
+            {[{ id: '', name: 'All' }, ...(home.data.hasFavorites ? [{ id: 'fav', name: 'Favorites' }] : []), ...home.data.categories].map((c) => <button key={c.id} type="button" aria-pressed={filter === c.id} onClick={() => { setFilter(c.id); setGroup(''); }} className={cx('flex min-h-11 flex-none items-center gap-1.5 rounded-lg px-3.5 font-medium', filter === c.id ? 'bg-ink text-white' : 'bg-page hover:bg-[#e2e8e6]')}>{c.id === 'fav' && <Star size={15} aria-hidden />}{c.name}</button>)}
           </div> : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <div ref={grid} className="min-h-0 flex-1 overflow-y-auto p-3">
+          {inside && <div className="mb-3 flex flex-wrap items-center gap-3"><Button icon={<ArrowLeft size={18} aria-hidden />} onClick={() => openGroup('')}>All products</Button><h2 className="min-w-0 break-words">{inside}</h2></div>}
           <Loaded q={results}>{(r) => r.items.length ? (
             <div>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5">
                 {r.items.map((c) => { const out = c.stock <= 0; return (
-                  <li key={c.productId}><button type="button" data-testid="card" onClick={() => choose(c)} className="flex h-full min-h-[132px] w-full flex-col rounded-lg border border-line bg-paper p-3 text-left hover:border-accent">
+                  <li key={c.productId}><button type="button" data-testid="card" onClick={() => choose(c)} style={{ background: toneColor(c.tone) }} className="flex h-full min-h-[132px] w-full flex-col rounded-lg border border-black/15 p-3 text-left hover:border-accent hover:shadow-[inset_0_0_0_1px_var(--color-accent)]">
                     <span className="flex items-start gap-2.5"><Thumb id={c.imageId} name={c.name} size={44} /><span className="line-clamp-3 min-w-0 flex-1 leading-snug font-semibold break-words">{c.name}</span></span>
-                    <span className="mt-1 truncate text-[0.88rem] text-soft">{c.only && c.variants > 1 ? c.only.optionText : [c.code, c.brand].filter(Boolean).join(', ')}</span>
-                    <span className="mt-auto flex flex-wrap items-baseline justify-between gap-x-2 pt-1.5"><span className="font-semibold tab-nums">{c.only ? priceRange(c.only.priceMinor, null) : priceRange(c.minPrice, c.maxPrice)}</span><span className={cx('text-[0.88rem] tab-nums', out ? 'font-medium text-bad' : 'text-soft')}>{out ? 'Sold out' : c.only ? `${qty(c.only.available, c.only.scale)} in stock` : c.matched < c.variants ? `${plural(c.matched, 'match', 'matches')}` : plural(c.variants, 'option')}</span></span>
+                    <span className={cx('mt-1 text-[0.88rem] text-soft', c.group ? 'line-clamp-2' : 'truncate')}>{c.group ? c.group.names.join(', ') : c.only && c.variants > 1 ? c.only.optionText : [c.code, c.brand].filter(Boolean).join(', ')}</span>
+                    <span className="mt-auto flex flex-wrap items-baseline justify-between gap-x-2 pt-1.5"><span className="font-semibold tab-nums">{c.only ? priceRange(c.only.priceMinor, null) : priceRange(c.minPrice, c.maxPrice)}</span><span className={cx('text-[0.88rem] tab-nums', out ? 'font-medium text-bad' : 'text-soft')}>{out ? 'Sold out' : c.group ? plural(c.group.products, 'product') : c.only ? `${qty(c.only.available, c.only.scale)}${c.only.unit === 'piece' ? '' : ` ${c.only.unit}`} in stock` : c.matched < c.variants ? `${plural(c.matched, 'match', 'matches')}` : plural(c.variants, 'option')}</span></span>
                   </button></li>); })}
               </ul>
               <div className="mt-2"><Pager {...r} onPage={setPage} noun={r.total === 1 ? 'product' : 'products'} /></div>

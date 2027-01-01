@@ -1,6 +1,6 @@
 # Retail POS
 
-A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, customer credit (khata), stock, purchasing, shifts and reports. It runs in the browser from your own machine, with the records in private JSON files, or on Vercel with the records in a Turso database. A [Windows program](docs/WINDOWS.md) of the same till keeps its own copy of the shop, sells without internet and exchanges with the website when it is back.
+A till and back office for one shop: products with any number of options, spreadsheet import, barcode selling, returns and exchanges, customer credit (khata), stock, purchasing, shifts and reports. It runs in the browser from your own machine, with the records in private JSON files, or on Vercel with the records in a Turso database. A [Windows program](docs/WINDOWS.md) of the same till keeps its own copy of the shop, works completely offline, and exchanges with the website when you ask it to.
 
 **The app does not move money.** Every sale is settled in full when you press Complete: in cash, on the customer's khata, or paid online with EasyPaisa, JazzCash or a bank transfer, which the app only notes down. "Cash received" is an optional change calculator. The reasons and effects are in [docs/DECISIONS.md](docs/DECISIONS.md).
 

@@ -12,10 +12,23 @@ const NAME = 'Retail POS';
 // Records stay on this PC. The usual folder of a program can travel with a Windows account to other PCs, where a second copy would do harm.
 const HOME = process.env.POS_DESKTOP_HOME ? path.resolve(process.env.POS_DESKTOP_HOME) : path.join(process.env.LOCALAPPDATA || app.getPath('appData'), NAME);
 fs.mkdirSync(HOME, { recursive: true }); app.setPath('userData', HOME); app.setName(NAME); app.setAppUserModelId('app.retailpos.windows');
-// The program asks nobody but the shop's own website. Without this the browser inside fetches a spelling dictionary on its first start.
-app.commandLine.appendSwitch('disable-component-update'); const PREFS = path.join(HOME, 'Preferences'); if (!fs.existsSync(PREFS)) fs.writeFileSync(PREFS, JSON.stringify({ browser: { enable_spellchecking: false }, spellcheck: { dictionaries: [] } }));
+// The program asks nobody but the shop's own website, and that only when it is told to.
+app.commandLine.appendSwitch('disable-component-update'); noDictionary();
 const SHOP = path.join(HOME, 'shop'); const SETTINGS = path.join(HOME, 'settings.json'); const LOG = path.join(HOME, 'program.log');
 const PORTS = [47820, 47821, 47822, 47823, 47824];
+
+/**
+ * The browser inside fetches a spelling dictionary from the internet at every start, also with the spelling check off. An empty list of
+ * languages does not stop it. So it gets a language called "none", whose dictionary is already here: a valid file without a single word.
+ */
+function noDictionary() {
+  try {
+    const dir = path.join(HOME, 'Dictionaries'); const file = path.join(dir, 'none-3-0.bdic'); const empty = Buffer.alloc(56); empty.write('BDic', 0, 'latin1'); empty.writeUInt16LE(1, 4); /* where the rules and the words begin */ empty.writeUInt32LE(32, 8); empty.writeUInt32LE(52, 12); for (const at of [32, 36, 40, 44]) empty.writeUInt32LE(48, at);
+    if (!fs.existsSync(file)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, empty); }
+    const at = path.join(HOME, 'Preferences'); let now = {}; try { now = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* the first start */ } const d = now.spellcheck?.dictionaries;
+    if (d?.length !== 1 || d[0] !== 'none') fs.writeFileSync(at, JSON.stringify({ ...now, browser: { ...now.browser, enable_spellchecking: false }, spellcheck: { ...now.spellcheck, dictionaries: ['none'], dictionary: '' } }));
+  } catch { /* the program works without this too */ }
+}
 
 const read = () => { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch { return {}; } };
 const save = (change) => { const tmp = `${SETTINGS}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ ...read(), ...change }, null, 1)); fs.renameSync(tmp, SETTINGS); };

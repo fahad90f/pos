@@ -1,4 +1,4 @@
-import { cleanBarcode, cleanText, comboKeyOf, conflict, gtinValid, invalid, normKey, slugCode, type AttributeRec, type ProductRec, type VariantRec } from '@pos/contracts';
+import { cleanBarcode, cleanText, comboKeyOf, conflict, gtinValid, invalid, isTone, normKey, slugCode, type AttributeRec, type ProductRec, type VariantRec } from '@pos/contracts';
 import { balanceOf, extend, postStock, scaleOf, unitOf } from './stock.ts';
 import { balanceId, type View } from './state.ts';
 import { newId, type Tx } from './tx.ts';
@@ -8,7 +8,7 @@ export interface VariantInput {
 }
 export interface ProductInput {
   code: string; name: string; description?: string; category?: string; brand?: string; attributes: { key: string; label?: string }[]; unit?: string; tracking?: ProductRec['tracking']; taxClass?: ProductRec['taxClass']; kind?: ProductRec['kind'];
-  basePriceMinor?: number; baseCostMinor?: number; favorite?: boolean; draft?: boolean; boxQty?: number | null;
+  basePriceMinor?: number; baseCostMinor?: number; favorite?: boolean; draft?: boolean; boxQty?: number | null; group?: string | null; tone?: string | null;
   /** What each option value adds to the product price, by option and label: {type: {Viscose: 10300}}. */ surcharges?: Record<string, Record<string, number>>;
 }
 
@@ -21,6 +21,10 @@ export function ensureAttribute(tx: Tx, keyOrLabel: string, label?: string): Att
   if (found) return tx.get('attributes', found)!;
   const id = newId('at'); tx.claimedTokens.set(`attr|${key}`, id);
   return tx.put('attributes', { id, key, label: cleanText(label ?? keyOrLabel).replace(/^./, (c) => c.toUpperCase()), values: [], ...tx.fresh() });
+}
+/** Give values the color they have in real life. One that already has a color keeps it. */
+export function paintValues(tx: Tx, attributeId: string, colors: Record<string, string>) {
+  const a = tx.must('attributes', attributeId, 'Option'); const want = new Map(Object.entries(colors).map(([k, v]) => [normKey(k), v.toLowerCase()])); if (a.values.some((v) => !v.swatch && want.has(v.norm))) tx.update('attributes', a, { values: a.values.map((v) => (v.swatch ? v : { ...v, swatch: want.get(v.norm) ?? null })) });
 }
 export const findValue = (a: AttributeRec, label: string) => { const n = normKey(label); return a.values.find((v) => v.norm === n); };
 /** Short, unique code for a new option value, used in generated SKUs. */
@@ -93,6 +97,8 @@ function checkBox(tx: Tx, p: Pick<ProductRec, 'boxQty' | 'unit' | 'tracking'>) {
   if (!p.boxQty) return; const u = unitOf(tx, p.unit); if (p.tracking === 'SERIAL') throw invalid('boxQty', 'Products with serial numbers are sold one by one, not by the box.');
   if (p.boxQty % u.step !== 0 || p.boxQty <= u.step) throw invalid('boxQty', `A box must hold more than ${u.step / 10 ** u.scale} ${u.label.toLowerCase()}.`);
 }
+const groupName = (g: string | null | undefined) => cleanText(g ?? '') || null;
+const toneIn = (t: string | null | undefined) => { if (t && !isTone(t)) throw invalid('tone', 'Choose one of the colors shown.'); return t || null; };
 export function createProduct(tx: Tx, i: ProductInput): ProductRec {
   const code = cleanText(i.code); const name = cleanText(i.name);
   if (!code) throw invalid('code', 'Enter a product code.'); if (!name) throw invalid('name', 'Enter a product name.');
@@ -106,7 +112,7 @@ export function createProduct(tx: Tx, i: ProductInput): ProductRec {
   checkBox(tx, { boxQty: i.boxQty ?? null, unit: i.unit ?? 'piece', tracking: i.tracking ?? 'NONE' });
   return tx.put('products', {
     id: newId('p'), code, codeNorm, name, description: i.description ?? '', categoryId: ensureCategory(tx, i.category), brandId: ensureBrand(tx, i.brand), attributeIds, unit: i.unit ?? 'piece', tracking: i.tracking ?? 'NONE', taxClass: i.taxClass ?? 'STANDARD', kind: i.kind ?? 'STANDARD',
-    active: true, draft: i.draft ?? false, favorite: i.favorite ?? false, imageIds: [], basePriceMinor: i.basePriceMinor ?? 0, baseCostMinor: i.baseCostMinor ?? 0, surcharges, boxQty: i.boxQty ?? null, ...tx.fresh(),
+    active: true, draft: i.draft ?? false, favorite: i.favorite ?? false, imageIds: [], basePriceMinor: i.basePriceMinor ?? 0, baseCostMinor: i.baseCostMinor ?? 0, surcharges, boxQty: i.boxQty ?? null, group: groupName(i.group), tone: toneIn(i.tone), ...tx.fresh(),
   });
 }
 
@@ -203,7 +209,7 @@ export function renameSku(tx: Tx, id: string, sku: string, reason: string): Vari
   return tx.update('variants', v, { sku: next, skuNorm: normKey(next), retired: normKey(next) === v.skuNorm ? v.retired : [...v.retired.filter((r) => r !== `S:${normKey(next)}`), `S:${v.skuNorm}`] });
 }
 
-export interface ProductPatch { name?: string; description?: string; category?: string; brand?: string; active?: boolean; draft?: boolean; favorite?: boolean; taxClass?: ProductRec['taxClass']; tracking?: ProductRec['tracking']; unit?: string; kind?: ProductRec['kind']; basePriceMinor?: number; baseCostMinor?: number; surcharges?: Record<string, number>; imageIds?: string[]; boxQty?: number | null; expectedVersion?: number }
+export interface ProductPatch { name?: string; description?: string; category?: string; brand?: string; active?: boolean; draft?: boolean; favorite?: boolean; taxClass?: ProductRec['taxClass']; tracking?: ProductRec['tracking']; unit?: string; kind?: ProductRec['kind']; basePriceMinor?: number; baseCostMinor?: number; surcharges?: Record<string, number>; imageIds?: string[]; boxQty?: number | null; group?: string | null; tone?: string | null; expectedVersion?: number }
 export function patchProduct(tx: Tx, id: string, i: ProductPatch): { product: ProductRec; repriced: { variantId: string; sku: string; before: number; after: number }[] } {
   const p = tx.must('products', id, 'Product');
   if (i.expectedVersion !== undefined && i.expectedVersion !== p.version) throw conflict('STALE', `${p.code} was changed by someone else. Reload to see the latest version.`, { version: p.version });
@@ -211,6 +217,7 @@ export function patchProduct(tx: Tx, id: string, i: ProductPatch): { product: Pr
   if (patch.name !== undefined) { patch.name = cleanText(patch.name); if (!patch.name) throw invalid('name', 'Enter a product name.'); }
   if (category !== undefined) patch.categoryId = ensureCategory(tx, category);
   if (brand !== undefined) patch.brandId = ensureBrand(tx, brand);
+  if (patch.group !== undefined) patch.group = groupName(patch.group); if (patch.tone !== undefined) patch.tone = toneIn(patch.tone);
   const vids = tx.state.variantsByProduct.get(id) ?? [];
   if ((patch.tracking && patch.tracking !== p.tracking) || (patch.unit && patch.unit !== p.unit)) for (const v of vids) if (tx.state.movementsByVariant.has(v)) throw conflict('HAS_HISTORY', 'Unit and tracking cannot change once the product has stock history.');
   checkBox(tx, { ...p, ...patch }); const product = tx.update('products', p, patch); const repriced = [];
@@ -219,7 +226,7 @@ export function patchProduct(tx: Tx, id: string, i: ProductPatch): { product: Pr
     const after = computedPrice(product, v.options); if (after === v.priceMinor) continue;
     repriced.push({ variantId: vid, sku: v.sku, before: v.priceMinor, after }); tx.update('variants', v, { priceMinor: after });
   }
-  const diff = Object.fromEntries(Object.entries(patch).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(p[k as keyof ProductRec])).map(([k, v]) => [k, [p[k as keyof ProductRec], v]]));
+  const diff = Object.fromEntries(Object.entries(patch).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(p[k as keyof ProductRec] ?? null)).map(([k, v]) => [k, [p[k as keyof ProductRec], v]]));
   if (Object.keys(diff).length) tx.audit('product.update', id, p.code, { ...diff, ...(repriced.length ? { repriced: repriced.length } : {}) });
   return { product, repriced };
 }

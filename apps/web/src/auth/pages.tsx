@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { ApiError, api } from '../lib/api.ts';
 import { client, useAction, useGet } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
-import { Amount, Field, Form, Pick, Text } from '../ui/fields.tsx';
+import { Amount, Field, Form, Pick, Text, Tick } from '../ui/fields.tsx';
 import { Button, ErrorNote, Notice, Segments, Spinner, toast } from '../ui/kit.tsx';
 
 const Bars = () => <span aria-hidden className="flex h-9 items-stretch gap-[3px]">{[2, 5, 2, 3, 6, 2, 4, 2, 5].map((w, i) => <span key={i} className="bg-ink" style={{ width: w }} />)}</span>;
@@ -54,17 +54,18 @@ const setupSchema = (desktop: boolean) => z.object({ code: desktop ? z.string() 
   if (v.password !== v.again) c.addIssue({ code: 'custom', path: ['again'], message: 'The passwords do not match.' }); if (!v.taxMode) c.addIssue({ code: 'custom', path: ['taxMode'], message: 'Choose one. You can change it later.' });
   if (['EXCLUSIVE', 'INCLUSIVE'].includes(v.taxMode)) { if (!v.taxName.trim()) c.addIssue({ code: 'custom', path: ['taxName'], message: 'Name the tax as it should print.' }); if (!v.taxRate) c.addIssue({ code: 'custom', path: ['taxRate'], message: 'Enter the rate.' }); }
 });
-const ConnectSchema = z.object({ site: z.string().trim().min(3, 'Enter the address of your website.'), code: z.string().trim().min(6, 'Enter the code from the website.'), name: z.string().trim().min(1, 'Give this PC a name.').max(60) });
+const ConnectSchema = z.object({ site: z.string().trim().min(3, 'Enter the address of your website.'), code: z.string().trim().min(6, 'Enter the code from the website.'), name: z.string().trim().min(1, 'Give this PC a name.').max(60), auto: z.boolean() });
 /** The first screen of the Windows program: take the shop from a website, or begin one that lives on this PC. */
 function Connect({ back }: { back: () => void }) {
   const nav = useNavigate(); const { reload } = useSession(); const [busy, setBusy] = useState(false);
   return (
-    <Sheet title="Connect to my online shop" sub="This PC gets a copy of everything in your shop. It then works without internet too.">
+    <Sheet title="Connect to my online shop" sub="This PC gets a copy of everything in your shop, once. After that it works on its own, without internet.">
       <Notice className="mb-5">Get the code on your website: open the back office, choose <strong>Windows PCs</strong>, then <strong>Connect a PC</strong>.</Notice>
-      <Form schema={ConnectSchema} defaults={{ site: '', code: '', name: 'Counter PC' }} submit="Connect" onCancel={back} onSubmit={async (v) => { setBusy(true); try { const r = await api.post<{ storeName: string }>('/link/connect', v); toast(`${r.storeName} is now on this PC. Sign in as you do on the website.`); await reload(); await client.invalidateQueries(); await nav('/', { replace: true }); } finally { setBusy(false); } }}>
+      <Form schema={ConnectSchema} defaults={{ site: '', code: '', name: 'Counter PC', auto: false }} submit="Connect" onCancel={back} onSubmit={async (v) => { setBusy(true); try { const r = await api.post<{ storeName: string }>('/link/connect', v); toast(`${r.storeName} is now on this PC. Sign in as you do on the website.`); await reload(); await client.invalidateQueries(); await nav('/', { replace: true }); } finally { setBusy(false); } }}>
         <Text name="site" label="Address of your website" placeholder="shop.example.com" autoComplete="off" autoCapitalize="none" spellCheck={false} hint="What you see at the top of the browser when your shop is open." />
         <Text name="code" label="Code from the website" placeholder="XXXX-XXXX" autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         <Text name="name" label="Name of this PC" hint="Shown on the website and on receipts as the register." />
+        <Tick name="auto" label="Exchange with the website by itself whenever there is internet" hint="Leave this off to work completely offline. You can change it later." />
       </Form>
       {busy && <Spinner label="Copying your shop to this PC" />}
     </Sheet>
@@ -73,7 +74,7 @@ function Connect({ back }: { back: () => void }) {
 export function Setup() {
   const s = useGet<{ needsSetup: boolean; temporary: boolean; desktop: boolean; store: 'files' | 'database' }>('/setup/status'); const { setMe } = useSession(); const nav = useNavigate(); const zones = Intl.supportedValuesOf('timeZone'); const [way, setWay] = useState<'' | 'website' | 'alone'>('');
   if (s.error) return <Incident error={s.error as ApiError} retry={() => void s.refetch()} />; if (!s.data) return <Spinner />; if (!s.data.needsSetup) return <Navigate to={s.data.desktop ? '/' : '/admin/login'} replace />; const { desktop } = s.data;
-  if (desktop && !way) return <Sheet title="Welcome" sub="How do you want to use this PC?"><div className="grid gap-3"><button type="button" className="btn btn-main h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('website')}><span className="text-lg">Connect to my online shop</span><span className="font-normal">My shop is on a website already. This PC works together with it.</span></button><button type="button" className="btn h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('alone')}><span className="text-lg">Use only on this PC</span><span className="font-normal text-soft">Start a new, empty shop that never needs the internet.</span></button></div></Sheet>;
+  if (desktop && !way) return <Sheet title="Welcome" sub="How do you want to use this PC?"><div className="grid gap-3"><button type="button" className="btn btn-main h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('website')}><span className="text-lg">Connect to my online shop</span><span className="font-normal">My shop is on a website already. This PC takes a copy of it and then works offline.</span></button><button type="button" className="btn h-auto min-h-16 flex-col items-start! gap-0.5 px-5! py-3! text-left whitespace-normal!" onClick={() => setWay('alone')}><span className="text-lg">Use only on this PC</span><span className="font-normal text-soft">Start a new, empty shop that never needs the internet.</span></button></div></Sheet>;
   if (way === 'website') return <Connect back={() => setWay('')} />;
   return (
     <Sheet wide title="Set up your store" sub={desktop ? 'Create the first admin account. Everything stays on this PC.' : `Create the first admin account. ${s.data.store === 'database' ? 'The installation code is in the log of the server: on Vercel, open the project and choose Logs. If POS_SETUP_CODE is set, use that instead.' : 'The installation code was printed when the server started.'}`}>

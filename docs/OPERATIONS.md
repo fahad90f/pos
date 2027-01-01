@@ -118,6 +118,7 @@ A damaged checkpoint alone is no problem. The app falls back to an older one or 
 | Forgotten admin password | Another admin can set a new one under **Staff**. With no other admin, create a rescue admin (below), then remove it again. |
 | Lost phone for two-step sign-in | Use a recovery code, or let another admin reset the password and tick "Also turn off two-step sign-in" |
 | Internet is down | A server in the shop and a PC with the [Windows program](WINDOWS.md) are not affected. In a browser, with a rented server or Vercel, write sales down and enter them later. |
+| A sale from a Windows PC is missing on the website | The PC works offline until somebody asks. On the PC, press **Works offline**, then **Exchange with the website once**. |
 | A Windows PC says "Not linked" | Press the sign to read why. Most often an admin disconnected it, or an old copy of the shop was put back on one side. Connect it again with a new code; see [WINDOWS.md](WINDOWS.md). |
 
 Rescue admin. The password is asked for twice and not shown:

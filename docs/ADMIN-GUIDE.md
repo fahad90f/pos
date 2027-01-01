@@ -12,7 +12,10 @@ A **product** holds what its items share: name, category, brand and images. An *
 | --- | --- |
 | Add one product | **Products, Add a product**. Without options it gets one item, ready to sell. |
 | Add many items at once | On the same page paste rows from a spreadsheet. For all combinations of the options, press **Generate** on the product's page. Rules leave out combinations you do not make. You see everything before it is created. |
-| Add colors to a product later | Open the product, **Add items**. Type the rows or paste them from Excel: color, color code, opening stock. Leave the price empty to use the product's price, or fill it in for a special one such as multi shade. Each list takes 1,000 rows, and the codes are made for you. |
+| Add colors to a product | Open the product, **Add colors**. Type one color per row, or paste a list of names. Choose what the color looks like, and its stock. Leave the price empty to use the product's price. A product that had no colors asks for the color of what you already have. |
+| Add many items with color codes | Open the product, **Add items**. Type the rows or paste them from Excel: color, color code, opening stock. Each list takes 1,000 rows, and the codes are made for you. |
+| Several products in one box at the till | Open each product, **Details**, and give them the same **Group**, such as *Yards* for Thread 3000 yards and Thread 5000 yards. The till shows one box for the group. A click opens it and shows the products inside. Searching still finds each product directly. |
+| The color of a product's box | Every product gets one by itself. To choose another, open the product, **Details, Color of the box**. |
 | A product sold by the box | Fill in **Pieces in a box** when you add it, or later under **Details**. The till then offers *Piece* and *Box*. A box costs its pieces at the piece price. For a cheaper box, add a quantity price to the item. |
 | Kinds at different prices, such as polyester and viscose | **Add a product, Types with their own price**. Each type has its price and stock, and every color you add is made in each type. For a product you already have, open **Options, Add or remove an option** and add *Type*. |
 | Change prices one by one | The product's **Variants** tab. Type in the grid, review, save. |
@@ -124,12 +127,13 @@ The exact meaning of each figure is in the [data dictionary](DATA-DICTIONARY.md#
 Install the program on a PC to sell without internet; [WINDOWS.md](WINDOWS.md) explains how. In **Windows PCs**:
 
 - **Connect a PC** makes the code that the program asks for.
-- The list shows when each PC was last connected and when it last sent something.
-- **Please check** lists what both sides did at the same time and needs a decision, such as a last piece that was sold twice.
+- In the program, **When this PC talks to the website** is *Only when I ask it to* at first: the PC works offline, and its sales reach the website when you press **Exchange with the website once**. *By itself* does this whenever there is internet.
+- On the website, the list shows when each PC was last connected and when it last sent something.
+- **Please check** lists what both sides did before they exchanged and needs a decision, such as a last piece that was sold twice.
 - **Disconnect** a PC at once when it is lost or sold.
 
 ## Every week
 
-1. Look at the dashboard for a backup warning, low stock and open shifts from earlier days.
+1. Look at the dashboard for a backup warning, low stock and open shifts from earlier days. A Windows PC that works offline needs a downloaded backup of its own.
 2. In **Backups**, run **Test restore** on the newest file. If the shop runs on Vercel, press **Make and download** instead and keep the file and its password in different places.
 3. Look through **Audit** for approvals, price changes and drawer entries you do not recognise.

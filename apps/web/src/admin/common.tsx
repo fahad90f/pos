@@ -50,7 +50,7 @@ export const named = (l: { id: string; name: string }[] | undefined): [string, s
 
 export interface Lookups {
   categories: { id: string; name: string }[]; brands: { id: string; name: string }[]; suppliers: { id: string; name: string }[]; staff: { id: string; name: string }[]; locations: { id: string; name: string; active: boolean }[]; registers: { id: string; name: string; locationId: string; active: boolean }[];
-  attributes: { id: string; key: string; label: string; version: number; values: { id: string; label: string; code: string; swatch: string | null }[] }[]; skuPattern: string; confirmAbove: number;
+  attributes: { id: string; key: string; label: string; version: number; values: { id: string; label: string; code: string; swatch: string | null }[] }[]; skuPattern: string; confirmAbove: number; groups: string[];
 }
 export const useLookups = () => useGet<Lookups>('/lookups', ['categories', 'brands', 'attributes', 'locations', 'registers', 'suppliers', 'users', 'settings']).data;
 /** Shown only when the store has more than one location. */

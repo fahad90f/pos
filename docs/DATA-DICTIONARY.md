@@ -238,6 +238,8 @@ Product families. `code` is the parent code in the import file.
 | `baseCostMinor` | integer | Money in minor units (paisa) |
 | `surcharges` | map |  |
 | `boxQty` | integer or empty |  |
+| `group` | string or empty |  |
+| `tone` | string or empty |  |
 | `version` | integer | Rises with every change; edits must name the version they saw |
 | `createdAt` | string | When it was created (UTC) |
 | `updatedAt` | string | Last change (UTC) |
@@ -856,3 +858,5 @@ Only on such a PC: the shop it belongs to and how far the two copies agree.
 | `sum` | string |  |
 | `taken` | { seq, part, sum } |  |
 | `at` | string | When it was posted (UTC) |
+| `auto` | boolean |  |
+| `shape` | integer |  |

@@ -75,7 +75,9 @@ export const Product = z.object({
   kind: z.enum(['STANDARD', 'BUNDLE']), active: z.boolean(), draft: z.boolean(), favorite: z.boolean(), imageIds: z.array(id).max(12),
   basePriceMinor: nonNeg, baseCostMinor: nonNeg, surcharges: z.record(z.string(), money),
   /** How much one full box holds, scaled like any quantity. Stock and prices stay per piece. */
-  boxQty: z.number().int().min(2).max(100_000_000).nullable().optional(), ...mutable,
+  boxQty: z.number().int().min(2).max(100_000_000).nullable().optional(),
+  /** Products with the same group share one box at the till, which opens to show them. */ group: z.string().max(60).nullable().optional(),
+  /** Background of its box, one of TONES. Without it the background follows from its place in the catalog. */ tone: z.string().max(20).nullable().optional(), ...mutable,
 });
 export const Barcode = z.object({ code: z.string().min(1).max(80), type: z.enum(['INTERNAL', 'SUPPLIER', 'GTIN']) });
 export const Variant = z.object({
@@ -227,7 +229,9 @@ export const Place = z.object({ seq: nonNeg, part: nonNeg, sum: z.string().max(6
 /** A PC that keeps its own copy of this shop, sells without internet and sends what it recorded. It proves who it is with a key, of which only a digest is kept here. */
 export const Device = z.object({ id, name: text(60), code: z.string().regex(/^W\d{1,4}$/), keyHash: z.string(), registerId: id, active: z.boolean(), /** What it has sent so far. */ taken: Place, sentAt: iso.nullable(), seenAt: iso, app: text(40), ...mutable });
 /** Kept only on such a PC: which shop it belongs to, and how far the two copies agree. The key itself is never in here. */
-export const Link = z.object({ id: z.literal('link'), site: text(300), deviceId: id, code: z.string().regex(/^W\d{1,4}$/), name: text(60), registerId: id, /** The last entry of the shop that is known here, with its checksum. */ seq: nonNeg, sum: z.string().max(64), taken: Place, at: iso });
+export const Link = z.object({ id: z.literal('link'), site: text(300), deviceId: id, code: z.string().regex(/^W\d{1,4}$/), name: text(60), registerId: id, /** The last entry of the shop that is known here, with its checksum. */ seq: nonNeg, sum: z.string().max(64), taken: Place, at: iso,
+  /** Whether the two exchange by themselves. Otherwise only when somebody asks for it. */ auto: z.boolean().optional(),
+  /** Which fields the program knew when it last took over everything. A newer program asks for everything once, because an older one left out what it did not know. */ shape: z.number().int().optional() });
 
 export const TABLES = {
   settings: Settings, locations: Location, registers: Register, users: User, sessions: Session, categories: Category, brands: Brand, attributes: Attribute,

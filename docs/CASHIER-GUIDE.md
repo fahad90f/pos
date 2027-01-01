@@ -11,10 +11,11 @@
 
 1. Scan the item. Scan it again for a second one, or press `F4` and type the quantity.
 2. No barcode? Press `F2` and type a few words, such as *tee black m*. Then pick the options. An option you cannot choose does not exist; "sold out" means it exists but there is none left.
-3. Some goods come in boxes. Choose **Box** before you add them, or on the line in the cart, and the till counts the pieces. Every line in the cart says how many are available, and how many remain after this sale.
-4. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
-5. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
-6. Print, then press `Enter` for the next customer.
+3. You can also click a product. One that says *2 products* or more is a group, such as *Yards*: click it, then the product you want. **All products** leads back.
+4. Some goods come in boxes. Choose **Box** before you add them, or on the line in the cart, and the till counts the pieces. Every line in the cart says how many are available, and how many remain after this sale.
+5. Press **Pay** or `F9`. Type the cash you were given if you want the change worked out.
+6. Press **Complete sale**. The receipt is saved at that moment, even if the printer fails.
+7. Print, then press `Enter` for the next customer.
 
 ![Payment: amount due, cash received and change](images/payment.png)
 
@@ -75,6 +76,7 @@ Open **Shift** and choose *Paid in*, *Paid out* or *Drop to safe*, with the amou
 | You see | Do this |
 | --- | --- |
 | "Waiting for connection" in the browser | Keep the cart open. It stays as it is and Pay comes back by itself. Do not start again on another till. |
+| "Works offline" in the Windows program | That is normal. Everything is saved on the PC. The sign shows how much the website does not have yet, and an admin decides when to send it. |
 | "No internet" in the Windows program | Keep selling as usual. Everything is saved on the PC and is sent when the internet is back. |
 | "Checking the last sale" | Keep the goods and the cash and wait. The till either shows the receipt or says the sale was not saved, and then it is safe to send it again. It is never recorded twice. |
 | The printer fails | The sale is saved. Fix the printer and press Print again. |
