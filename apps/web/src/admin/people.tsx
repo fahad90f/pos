@@ -8,7 +8,7 @@ import { cash, count, dateTime, day, money, plural } from '../lib/format.ts';
 import { printNode } from '../lib/print.tsx';
 import { useAction, useGet } from '../lib/query.ts';
 import { useMe } from '../lib/session.tsx';
-import { Amount, Field, Form, Pick, Text, Tick, Ticks } from '../ui/fields.tsx';
+import { Amount, Field, Form, Pick, Secret, Text, Tick, Ticks } from '../ui/fields.tsx';
 import { KhataBook, owesText, useKhata } from '../ui/khata.tsx';
 import { Badge, Button, Dialog, ErrorNote, Loaded, Notice, ask, toast } from '../ui/kit.tsx';
 import { Pager, Table } from '../ui/table.tsx';
@@ -104,7 +104,7 @@ function ResetDialog({ u, onClose, onSaved }: { u: Staff; onClose: () => void; o
   return (
     <Dialog title={`Password and sessions of ${u.name}`} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void act.run(async () => { await api.post(`/users/${u.id}/password`, { password: pw, clearMfa: mfa }); toast('Password changed. Their other sessions have ended.'); onSaved(); }); }}>
-        <Field label="New password" hint="At least 10 characters. This also clears their PIN and signs them out.">{(p) => <input {...p} type="password" className="input" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />}</Field>
+        <Field label="New password" hint="At least 10 characters. This also clears their PIN and signs them out.">{(p) => <Secret {...p} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />}</Field>
         {u.mfa && <label className="flex items-center gap-3"><input type="checkbox" className="check" checked={mfa} onChange={(e) => setMfa(e.target.checked)} />Also turn off two-step sign-in, for a lost phone</label>}
         <ErrorNote error={act.error} /><Button type="submit" look="main" busy={act.busy} disabled={pw.length < 10}>Set new password</Button>
       </form>

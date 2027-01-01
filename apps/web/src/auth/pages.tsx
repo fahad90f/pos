@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { ApiError, api } from '../lib/api.ts';
 import { client, useAction, useGet } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
-import { Amount, Field, Form, Pick, Text, Tick } from '../ui/fields.tsx';
+import { Amount, Field, Form, Pick, Secret, Text, Tick } from '../ui/fields.tsx';
 import { Button, ErrorNote, Notice, Segments, Spinner, toast } from '../ui/kit.tsx';
 
 const Bars = () => <span aria-hidden className="flex h-9 items-stretch gap-[3px]">{[2, 5, 2, 3, 6, 2, 4, 2, 5].map((w, i) => <span key={i} className="bg-ink" style={{ width: w }} />)}</span>;
@@ -41,7 +41,7 @@ export function Login({ admin }: { admin?: boolean }) {
     <Sheet title={admin ? 'Sign in to the back office' : 'Sign in to the till'}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label="Username">{(p) => <input {...p} autoFocus className="input" autoComplete="username" autoCapitalize="none" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />}</Field>
-        <Field label="Password">{(p) => <input {...p} className="input" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />}</Field>
+        <Field label="Password">{(p) => <Secret {...p} autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />}</Field>
         {mfa && <Field label="Sign-in code" hint="From your authenticator app, or a recovery code.">{(p) => <input {...p} autoFocus className="input" autoComplete="one-time-code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />}</Field>}
         <ErrorNote error={act.error?.code === 'MFA_REQUIRED' && !f.code ? null : act.error} />
         <Button type="submit" look="main" className="w-full" busy={act.busy} disabled={!f.username || !f.password}>Sign in</Button>
@@ -100,7 +100,7 @@ export function LockScreen() {
       <form className="panel w-full max-w-sm space-y-4 p-6" onSubmit={(e) => { e.preventDefault(); const typed = secret; setSecret(''); void act.run(async () => setMe(await api.post<Me>('/auth/unlock', { secret: typed, kind }))); }}>
         <div className="flex items-center gap-3"><Lock aria-hidden /><div><h1>Locked</h1><p className="text-soft">Signed in as {me!.user.name}</p></div></div>
         {me!.user.hasPin && <Segments label="Unlock with" value={kind} onChange={setKind} options={[['pin', 'PIN'], ['password', 'Password']]} />}
-        <Field label={kind === 'pin' ? 'PIN' : 'Password'}>{(p) => <input {...p} ref={box} className="input" type="password" inputMode={kind === 'pin' ? 'numeric' : undefined} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}</Field>
+        <Field label={kind === 'pin' ? 'PIN' : 'Password'}>{(p) => <Secret {...p} ref={box} what={kind === 'pin' ? 'PIN' : 'password'} inputMode={kind === 'pin' ? 'numeric' : undefined} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />}</Field>
         <ErrorNote error={act.error} />
         <div className="flex justify-between gap-2"><Button type="submit" look="main" busy={act.busy} disabled={!secret}>Unlock</Button><Button look="quiet" icon={<LogOut size={18} aria-hidden />} onClick={() => act.run(async () => { await api.post('/auth/logout'); setMe(null); })}>Sign out</Button></div>
       </form>

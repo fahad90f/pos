@@ -110,6 +110,7 @@ Khata is off until you switch it on under **Settings, Khata**. There you also se
 
 - **Staff**: each person gets their own account and registers. Switching an account off signs that person out at once. The last admin cannot be switched off.
 - **Add a till login** (on the Staff page) makes an account that opens the till and nothing else: it sells, holds carts, reprints receipts, uses khata and runs its own shift. It cannot open the back office, see costs, profit, reports, staff or settings, exchange a Windows PC with the website, or open the folder with the records from the program's menu.
+- **Show**, at the end of every password and PIN field, shows what was typed, for example after *The username or password is not correct*. Capitals and spaces count. The field hides again when it is sent. If someone forgot their password, **Password and sessions** gives them a new one.
 - **Your own account** (your name at the bottom left): change the password, set a quick PIN for unlocking, and turn on **two-step sign-in**. Keep the recovery codes on paper.
 - **Customers**: merge duplicates, or remove personal details on request. Receipts stay.
 

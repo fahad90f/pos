@@ -4,14 +4,14 @@ import { api } from '../lib/api.ts';
 import { useCode } from '../lib/barcode.ts';
 import { useAction } from '../lib/query.ts';
 import { useMe, useSession } from '../lib/session.tsx';
-import { Field } from '../ui/fields.tsx';
+import { Field, Secret } from '../ui/fields.tsx';
 import { Badge, Button, Dialog, ErrorNote, Notice, ask, toast } from '../ui/kit.tsx';
 
 /** Password, PIN and two-step sign-in for whoever is signed in. */
 export function AccountDialog({ onClose }: { onClose: () => void }) {
   const me = useMe(); const { setMe, reload } = useSession(); const pw = useAction(); const pin = useAction(); const mfa = useAction();
   const [f, setF] = useState({ current: '', password: '', again: '' }); const [code, setCode] = useState(''); const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null); const [token, setToken] = useState(''); const [recovery, setRecovery] = useState<string[] | null>(null);
-  const box = (k: keyof typeof f, label: string, auto: string) => <Field label={label}>{(p) => <input {...p} type="password" autoComplete={auto} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>;
+  const box = (k: keyof typeof f, label: string, auto: string) => <Field label={label}>{(p) => <Secret {...p} autoComplete={auto} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>;
   return (
     <Dialog title={me.user.name} onClose={onClose}>
       <div className="space-y-7">
@@ -20,7 +20,7 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
           <Button type="submit" busy={pw.busy} disabled={!f.current || f.password.length < 10 || f.password !== f.again}>Change password</Button>
         </form>
         <form className="space-y-3 border-t border-line pt-5" onSubmit={(e) => { e.preventDefault(); void pin.run(async () => { setMe(await api.post<Me>('/auth/pin', { pin: code })); setCode(''); toast('PIN saved.'); }); }}>
-          <h3>Unlock PIN {me.user.hasPin && <Badge tone="ok">Set</Badge>}</h3><Field label="New PIN, 4 to 8 digits" hint="Only unlocks a screen you are already signed in on.">{(p) => <input {...p} type="password" inputMode="numeric" autoComplete="off" className="input" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))} />}</Field><ErrorNote error={pin.error} />
+          <h3>Unlock PIN {me.user.hasPin && <Badge tone="ok">Set</Badge>}</h3><Field label="New PIN, 4 to 8 digits" hint="Only unlocks a screen you are already signed in on.">{(p) => <Secret {...p} what="PIN" inputMode="numeric" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))} />}</Field><ErrorNote error={pin.error} />
           <div className="flex gap-2"><Button type="submit" busy={pin.busy} disabled={code.length < 4}>Save PIN</Button>{me.user.hasPin && <Button look="bad" onClick={() => pin.run(async () => setMe(await api.post<Me>('/auth/pin', { pin: null })))}>Remove PIN</Button>}</div>
         </form>
         <div className="space-y-3 border-t border-line pt-5">

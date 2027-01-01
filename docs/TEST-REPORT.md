@@ -1,12 +1,12 @@
 # Test report
 
-1 January 2027, version 1.1.1.
+1 January 2027, version 1.1.2.
 
 | Check | Result |
 | --- | --- |
 | Server and rules, `npm test` | **202 of 202 passed** in 20 files |
-| Browser, `npm run test:e2e` | **154 of 154 passed** |
-| The same with every store in a database | 189 of 189 and 154 of 154 passed. 13 tests that damage files on a disk do not apply. |
+| Browser, `npm run test:e2e` | **155 of 155 passed** |
+| The same with every store in a database | 189 of 189 and 155 of 155 passed. 13 tests that damage files on a disk do not apply. |
 | Windows program | The installer and the PC's server were tried with Wine, the window only on Linux. **Never on a real Windows PC.** See [below](#windows-program) |
 | A real Turso database | Tried once by hand with temporary tables, worked. See [below](#turso-trial) |
 | Load, `npm run bench` | All targets met, no errors, no confirmed sale lost |

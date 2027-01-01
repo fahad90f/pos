@@ -65,8 +65,8 @@ export function Sell({ open, setOpen }: { open: Open; setOpen: (o: Open) => void
   /** Words that did not match the product itself narrow the picker straight away. */
   const familyWords = useMemo(() => { if (!family) return ''; const own = `${family.code} ${family.name} ${family.brand} ${family.category}`.toLowerCase(); return family.matched < family.variants ? q.split(/\s+/).filter((w) => !own.includes(w.toLowerCase())).join(' ') : ''; }, [family, q]);
 
-  /* Keys. Typing outside a field goes to the scan box, so a scan is never lost and never presses a button. */
-  useEffect(() => {
+  /* Keys. Typing outside a field goes to the scan box, so a scan is never lost and never presses a button. They follow the cart in the same step as the screen: a moment later, F9 straight after a scan would still find the empty cart and do nothing. */
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (anyDialog() || e.defaultPrevented) return; const el = document.activeElement;
       if (e.key === shortcuts.search) { e.preventDefault(); setShowCart(false); searchBox.current?.focus(); searchBox.current?.select(); }

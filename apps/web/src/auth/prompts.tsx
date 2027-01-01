@@ -4,7 +4,7 @@ import { ApiError, api, setPasswordPrompt } from '../lib/api.ts';
 import { cash } from '../lib/format.ts';
 import { useAction } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
-import { Field } from '../ui/fields.tsx';
+import { Field, Secret } from '../ui/fields.tsx';
 import { Button, Dialog, ErrorNote } from '../ui/kit.tsx';
 
 export interface ApprovalAsk { action: 'DISCOUNT' | 'PRICE_OVERRIDE' | 'RETURN' | 'SHIFT_VARIANCE' | 'HANDOVER' | 'CREDIT_LIMIT'; subject: string; what: ReactNode; amountMinor?: number; reason?: string }
@@ -37,7 +37,7 @@ function ApprovalDialog({ ask, done }: { ask: ApprovalAsk; done: (id: string | n
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <div className="rounded-lg bg-page p-3">{ask.what}{ask.amountMinor !== undefined && <strong className="block text-lg tab-nums">{cash(ask.amountMinor)}</strong>}</div>
         <Field label="Admin username">{(p) => <input {...p} className="input" data-autofocus autoComplete="off" value={f.username} onChange={set('username')} />}</Field>
-        <Field label="Admin password">{(p) => <input {...p} className="input" type="password" autoComplete="off" value={f.password} onChange={set('password')} />}</Field>
+        <Field label="Admin password">{(p) => <Secret {...p} autoComplete="off" value={f.password} onChange={set('password')} />}</Field>
         {mfa && <Field label="Sign-in code">{(p) => <input {...p} className="input" inputMode="numeric" autoComplete="off" value={f.code} onChange={set('code')} />}</Field>}
         <Field label="Reason" hint="Kept with the record. It covers this action only and works once.">{(p) => <input {...p} className="input" value={f.reason} onChange={set('reason')} />}</Field>
         <ErrorNote error={act.error} />
@@ -51,7 +51,7 @@ function PasswordDialog({ done }: { done: (ok: boolean) => void }) {
   return (
     <Dialog title="Confirm your password" onClose={() => done(false)}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void act.run(async () => { setMe(await api.post<Me>('/auth/reauth', { password })); done(true); }); }}>
-        <Field label="Password" hint="Sensitive changes ask for it again after ten minutes.">{(p) => <input {...p} className="input" data-autofocus type="password" autoComplete="current-password" value={password} onChange={(e) => setP(e.target.value)} />}</Field>
+        <Field label="Password" hint="Sensitive changes ask for it again after ten minutes.">{(p) => <Secret {...p} data-autofocus autoComplete="current-password" value={password} onChange={(e) => setP(e.target.value)} />}</Field>
         <ErrorNote error={act.error} />
         <Button type="submit" look="main" busy={act.busy} disabled={!password}>Continue</Button>
       </form>

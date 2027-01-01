@@ -1,6 +1,7 @@
 import { formatScaled, parseDecimal, type FieldIssue } from '@pos/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId, useState, type ComponentProps, type ReactNode } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { FormProvider, useController, useForm, useFormContext, type DefaultValues, type FieldValues, type Resolver, type UseFormReturn } from 'react-hook-form';
 import type { ZodType } from 'zod';
 import { ApiError, messageOf } from '../lib/api.ts';
@@ -18,6 +19,17 @@ export function Field({ label, hint, error, children, className }: { label: Reac
   );
 }
 type InputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange'>;
+/** A password or PIN with a button that shows what was typed. It is hidden again when the form is sent, so the browser does not remember it as ordinary text, and it is never spell-checked, which can send it to a service. */
+export function Secret({ what = 'password', ...p }: Omit<ComponentProps<'input'>, 'type'> & { what?: string }) {
+  const [shown, setShown] = useState(false); const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { const form = box.current?.querySelector('input')?.form; if (!form) return; const hide = () => setShown(false); form.addEventListener('submit', hide); return () => form.removeEventListener('submit', hide); }, []);
+  return (
+    <div ref={box} className="relative">
+      <input {...p} type={shown ? 'text' : 'password'} className="input pr-20" spellCheck={false} autoCapitalize="none" autoCorrect="off" />
+      <button type="button" className="absolute inset-y-0 right-0 flex items-center gap-1 rounded-md px-3 text-[0.92rem] font-medium text-accent" onPointerDown={(e) => e.preventDefault()} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}{shown ? 'Hide' : 'Show'}<span className="sr-only"> {what}</span></button>
+    </div>
+  );
+}
 
 /** Text entry for an exact scaled integer. Shows what was typed; reports a number only when it is valid. */
 export function DecimalInput({ value, onChange, scale, prefix, allowNegative, className, ...p }: InputProps & { value: number | null; onChange: (v: number | null, bad?: string) => void; scale: number; prefix?: string; allowNegative?: boolean }) {
@@ -70,7 +82,7 @@ interface Named { name: string; label: ReactNode; hint?: ReactNode; className?: 
 const useError = (name: string) => { const { formState } = useFormContext(); return name.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], formState.errors) as { message?: string } | undefined; };
 export function Text({ name, label, hint, className, area, ...p }: Named & InputProps & { area?: boolean }) {
   const { register } = useFormContext(); const err = useError(name)?.message;
-  return <Field label={label} hint={hint} error={err} {...(className ? { className } : {})}>{(x) => (area ? <textarea rows={3} className="input" {...x} {...register(name)} /> : <input className="input" {...p} {...x} {...register(name)} />)}</Field>;
+  return <Field label={label} hint={hint} error={err} {...(className ? { className } : {})}>{(x) => (area ? <textarea rows={3} className="input" {...x} {...register(name)} /> : p.type === 'password' ? <Secret {...p} {...x} {...register(name)} /> : <input className="input" {...p} {...x} {...register(name)} />)}</Field>;
 }
 export function Pick({ name, label, hint, className, options }: Named & { options: [string, string][] }) {
   const { register } = useFormContext(); const err = useError(name)?.message;
