@@ -6,7 +6,7 @@ It needs Windows 10 or 11 (64-bit) and about 500 MB of free disk space.
 
 ## Install
 
-1. Open `Retail-POS-Setup-1.0.0.exe` on the PC. It installs for the person signed in to Windows and needs no administrator.
+1. Download [Retail-POS-Setup-1.0.0.exe](https://github.com/fahad90f/pos/raw/claude/dreamy-johnson-1986ue/downloads/Retail-POS-Setup-1.0.0.exe) (123 MB) and open it on the PC. It installs for the person signed in to Windows and needs no administrator.
 2. Windows may show a blue window, *Windows protected your PC*, because the program is not signed with a paid certificate. Choose **More info**, then **Run anyway**. Do this only with a file you got from your own source.
 3. The program opens, and there is an icon on the desktop.
 
@@ -68,7 +68,7 @@ npm ci && npm run build
 npm run build:windows
 ```
 
-The installer is written to `dist/windows`. The first run downloads Electron.
+The installer is written to `dist/windows`. The one offered for download is kept in `downloads` with Git LFS. The first run downloads Electron.
 
 To try the program on Linux, build it for this machine and let the test drive it:
 

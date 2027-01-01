@@ -5,6 +5,7 @@ data
 .data*
 test-results
 tests
+downloads
 docs
 .git
 .env
